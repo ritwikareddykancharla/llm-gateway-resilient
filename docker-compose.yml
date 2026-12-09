@@ -1,0 +1,53 @@
+services:
+  gateway:
+    build: .
+    ports:
+      - "8000:8000"
+    environment:
+      HF_TOKEN: ${HF_TOKEN:-}
+      GATEWAY_DB_PATH: /data/gateway_state.db
+      EMBEDDER_BACKEND: fastembed
+      CACHE_SIMILARITY_THRESHOLD: "0.92"
+      ENABLE_FAULT_ADMIN: "1"
+    volumes:
+      - gateway_data:/data
+    command:
+      [
+        "uv",
+        "run",
+        "python",
+        "-m",
+        "llm_gateway.server",
+        "--mode",
+        "resilient",
+        "--host",
+        "0.0.0.0",
+        "--port",
+        "8000",
+        "--warmup",
+      ]
+
+  baseline:
+    build: .
+    ports:
+      - "8001:8001"
+    environment:
+      HF_TOKEN: ${HF_TOKEN:-}
+      ENABLE_FAULT_ADMIN: "1"
+    command:
+      [
+        "uv",
+        "run",
+        "python",
+        "-m",
+        "llm_gateway.server",
+        "--mode",
+        "baseline",
+        "--host",
+        "0.0.0.0",
+        "--port",
+        "8001",
+      ]
+
+volumes:
+  gateway_data:

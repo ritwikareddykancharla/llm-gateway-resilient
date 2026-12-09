@@ -1,0 +1,51 @@
+[project]
+name = "llm-gateway-resilient"
+version = "0.1.0"
+description = "OpenAI-compatible resilient LLM gateway with mid-stream provider kill failover, sliding-window circuit breakers, atomic per-user USD/token budgets, and dense-embedding semantic caching."
+readme = "README.md"
+license = { text = "MIT" }
+authors = [
+    { name = "Ritwika Kancharla", email = "ritwikareddykancharla@gmail.com" },
+]
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi>=0.166.0",
+    "fastembed>=0.9.1",
+    "httpx>=0.29.0",
+    "numpy>=2.5.5",
+    "pydantic>=2.14.4",
+    "uvicorn[standard]>=0.56.0",
+]
+
+[project.scripts]
+llm-gateway = "llm_gateway.server:main"
+
+[build-system]
+requires = ["uv_build>=0.12.9,<0.13.0"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-name = "llm_gateway"
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+    "pytest-asyncio>=1.5.0",
+    "ruff>=0.17.6",
+]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+ignore = ["B008"]
+
+[tool.ruff.lint.per-file-ignores]
+"bench/*.py" = ["E501"]

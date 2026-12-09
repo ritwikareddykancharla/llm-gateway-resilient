@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Resilient LLM Gateway — Live Benchmark &amp; Trace Explorer</title>
+  <link rel="stylesheet" href="/static/styles.css" onerror="this.href='./styles.css'" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="title-block">
+        <h1>Resilient LLM Gateway</h1>
+        <p class="subtitle">
+          Mid-stream provider kill failover, sliding-window circuit breakers, atomic SQLite USD/token budgets, and ONNX semantic caching.
+        </p>
+      </div>
+      <div class="topbar-actions">
+        <span id="run-badge" class="badge">Loading live run...</span>
+        <button id="theme-toggle" class="btn" type="button" aria-label="Toggle color theme">Toggle theme</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="provenance-bar" id="provenance-bar">
+      Loading benchmark provenance from <code>results.json</code>...
+    </section>
+
+    <section class="kpi-grid" id="kpi-grid" aria-label="Headline live metrics"></section>
+
+    <section class="card" aria-labelledby="results-heading">
+      <div class="card-head">
+        <h2 id="results-heading">Live Benchmark Comparison: Baseline vs. Resilient Gateway</h2>
+        <span class="meta-note">All values read directly from <code>bench/results/results.json</code></span>
+      </div>
+      <div class="table-wrap">
+        <table class="data-table" id="results-table">
+          <thead>
+            <tr>
+              <th>Metric</th>
+              <th class="num">Baseline (Single-Provider Proxy)</th>
+              <th class="num">Resilient LLM Gateway</th>
+              <th>Observed Delta</th>
+            </tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="card" aria-labelledby="failover-heading">
+      <div class="card-head">
+        <div>
+          <h2 id="failover-heading">Mid-Stream Provider Kill &amp; Continuation Recovery Timeline</h2>
+          <p class="section-desc">
+            Select any of the 10 live mid-stream kill trials to inspect primary stream abort timing, fallback continuation recovery latency, and client outcome on the same HTTP 200 SSE connection.
+          </p>
+        </div>
+        <div class="pill-row" id="kill-selector"></div>
+      </div>
+      <div id="kill-detail" class="kill-detail"></div>
+    </section>
+
+    <div class="two-col">
+      <section class="card" aria-labelledby="cache-heading">
+        <div class="card-head">
+          <h2 id="cache-heading">Semantic Cache Paraphrase Hits</h2>
+          <span class="meta-note">ONNX BGE-small-en-v1.5, cosine &ge; 0.92</span>
+        </div>
+        <div class="table-wrap">
+          <table class="data-table compact" id="cache-table">
+            <thead>
+              <tr>
+                <th>ID</th>
+                <th class="num">Cosine</th>
+                <th class="num">Baseline (ms)</th>
+                <th class="num">Gateway (ms)</th>
+                <th class="num">Speedup</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="card" aria-labelledby="budget-heading">
+        <div class="card-head">
+          <h2 id="budget-heading">Atomic Budget Ledger Under Concurrency</h2>
+          <span class="meta-note">SQLite BEGIN IMMEDIATE vs. check-then-act</span>
+        </div>
+        <div id="budget-panel" class="budget-panel"></div>
+      </section>
+    </div>
+
+    <section class="card" aria-labelledby="arch-heading">
+      <div class="card-head">
+        <h2 id="arch-heading">System Architecture</h2>
+        <span class="meta-note">Rendered from <code>doc/architecture.excalidraw</code></span>
+      </div>
+      <div class="arch-frame">
+        <img
+          id="arch-svg"
+          src="/doc/architecture.svg"
+          alt="Resilient LLM Gateway architecture showing request admission, semantic cache, atomic budget ledger, circuit breaker router, live upstream models, and red dashed mid-stream failover recovery path"
+          onerror="this.onerror=null; this.src='./data/architecture.svg';"
+        />
+      </div>
+    </section>
+
+    <section class="card" aria-labelledby="traces-heading">
+      <div class="card-head">
+        <h2 id="traces-heading">Recorded Live Traces</h2>
+        <div class="filter-row" id="trace-filters">
+          <button class="pill active" data-filter="all" type="button">All</button>
+          <button class="pill" data-filter="mid_stream_kill" type="button">Mid-stream kills</button>
+          <button class="pill" data-filter="semantic_paraphrase" type="button">Semantic cache</button>
+          <button class="pill" data-filter="normal" type="button">Normal</button>
+          <button class="pill" data-filter="budget_probe" type="button">Budget probes</button>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table class="data-table compact" id="traces-table">
+          <thead>
+            <tr>
+              <th>Workload</th>
+              <th>System</th>
+              <th>Status</th>
+              <th>Provider / Route</th>
+              <th class="num">TTFT (ms)</th>
+              <th class="num">Total (ms)</th>
+              <th class="num">Cost (USD)</th>
+            </tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <span>Resilient LLM Gateway &middot; FastAPI + SQLite WAL + fastembed ONNX + Hugging Face Router</span>
+  </footer>
+
+  <script src="/static/app.js" onerror="const s=document.createElement('script');s.src='./app.js';document.body.appendChild(s);"></script>
+</body>
+</html>

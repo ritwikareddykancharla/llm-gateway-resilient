@@ -1,0 +1,823 @@
+{
+  "seed": 20261209,
+  "dataset_id": "llm-gateway-live-40-5714",
+  "counts": {
+    "total": 40,
+    "normal": 15,
+    "semantic_paraphrase": 10,
+    "mid_stream_kill": 10,
+    "budget_probe": 5
+  },
+  "requests": [
+    {
+      "id": "norm-01",
+      "category": "normal",
+      "user_id": "bench-main",
+      "stream": true,
+      "max_tokens": 110,
+      "temperature": 0.1,
+      "bypass_cache": false,
+      "kill_after_tokens": null,
+      "messages": [
+        {
+          "role": "system",
+          "content": "You are a concise senior systems engineer."
+        },
+        {
+          "role": "user",
+          "content": "Explain how the TCP three-way handshake establishes a connection in three concise sentences."
+        }
+      ]
+    },
+    {
+      "id": "norm-02",
+      "category": "normal",
+      "user_id": "bench-main",
+      "stream": true,
+      "max_tokens": 110,
+      "temperature": 0.1,
+      "bypass_cache": false,
+      "kill_after_tokens": null,
+      "messages": [
+        {
+          "role": "system",
+          "content": "You are a concise senior systems engineer."
+        },
+        {
+          "role": "user",
+          "content": "Explain the difference between a mutex and a counting semaphore in three concise sentences."
+        }
+      ]
+    },
+    {
+      "id": "norm-03",
+      "category": "normal",
+      "user_id": "bench-main",
+      "stream": true,
+      "max_tokens": 110,
+      "temperature": 0.1,
+      "bypass_cache": false,
+      "kill_after_tokens": null,
+      "messages": [
+        {
+          "role": "system",
+          "content": "You are a concise senior systems engineer."
+        },
+        {
+          "role": "user",
+          "content": "Explain how B-tree indexes speed up database range queries in three concise sentences."
+        }
+      ]
+    },
+    {
+      "id": "norm-04",
+      "category": "normal",
+      "user_id": "bench-main",
+      "stream": true,
+      "max_tokens": 110,
+      "temperature": 0.1,
+      "bypass_cache": false,
+      "kill_after_tokens": null,
+      "messages": [
+        {
+          "role": "system",
+          "content": "You are a concise senior systems engineer."
+        },
+        {
+          "role": "user",
+          "content": "Explain how consistent hashing minimizes key movement when cluster nodes join or leave in three concise sentences."
+        }
+      ]
+    },
+    {
+      "id": "norm-05",
+      "category": "normal",
+      "user_id": "bench-main",
+      "stream": true,
+      "max_tokens": 110,
+      "temperature": 0.1,
+      "bypass_cache": false,
+      "kill_after_tokens": null,
+      "messages": [
+        {
+          "role": "system",
+          "content": "You are a concise senior systems engineer."
+        },
+        {
+          "role": "user",
+          "content": "Explain how Raft elects a leader and prevents split-brain writes in three concise sentences."
+        }
+      ]
+    },
+    {
+      "id": "norm-06",
+      "category": "normal",
+      "user_id": "bench-main",
+      "stream": true,
+      "max_tokens": 110,
+      "temperature": 0.1,
+      "bypass_cache": false,
+      "kill_after_tokens": null,
+      "messages": [
+        {
+          "role": "system",
+          "content": "You are a concise senior systems engineer."
+        },
+        {
+          "role": "user",
+          "content": "Explain how SQLite Write-Ahead Logging enables concurrent readers during a write transaction in three concise sentences."
+        }
+      ]
+    },
+    {
+      "id": "norm-07",
+      "category": "normal",
+      "user_id": "bench-main",
+      "stream": true,
+      "max_tokens": 110,
+      "temperature": 0.1,
+      "bypass_cache": false,
+      "kill_after_tokens": null,
+      "messages": [
+        {
+          "role": "system",
+          "content": "You are a concise senior systems engineer."
+        },
+        {
+          "role": "user",
+          "content": "Explain the closed, open, and half-open states of a circuit breaker pattern in three concise sentences."
+        }
+      ]
+    },
+    {
+      "id": "norm-08",
+      "category": "normal",
+      "user_id": "bench-main",
+      "stream": true,
+      "max_tokens": 110,
+      "temperature": 0.1,
+      "bypass_cache": false,
+      "kill_after_tokens": null,
+      "messages": [
+        {
+          "role": "system",
+          "content": "You are a concise senior systems engineer."
+        },
+        {
+          "role": "user",
+          "content": "Explain how a token bucket rate limiter handles traffic bursts in three concise sentences."
+        }
+      ]
+    },
+    {
+      "id": "norm-09",
+      "category": "normal",
+      "user_id": "bench-main",
+      "stream": true,
+      "max_tokens": 110,
+      "temperature": 0.1,
+      "bypass_cache": false,
+      "kill_after_tokens": null,
+      "messages": [
+        {
+          "role": "system",
+          "content": "You are a concise senior systems engineer."
+        },
+        {
+          "role": "user",
+          "content": "Explain how Server-Sent Events stream incremental updates over HTTP in three concise sentences."
+        }
+      ]
+    },
+    {
+      "id": "norm-10",
+      "category": "normal",
+      "user_id": "bench-main",
+      "stream": true,
+      "max_tokens": 110,
+      "temperature": 0.1,
+      "bypass_cache": false,
+      "kill_after_tokens": null,
+      "messages": [
+        {
+          "role": "system",
+          "content": "You are a concise senior systems engineer."
+        },
+        {
+          "role": "user",
+          "content": "Explain how Multi-Version Concurrency Control lets readers avoid blocking writers in three concise sentences."
+        }
+      ]
+    },
+    {
+      "id": "norm-11",
+      "category": "normal",
+      "user_id": "bench-main",
+      "stream": true,
+      "max_tokens": 110,
+      "temperature": 0.1,
+      "bypass_cache": false,
+      "kill_after_tokens": null,
+      "messages": [
+        {
+          "role": "system",
+          "content": "You are a concise senior systems engineer."
+        },
+        {
+          "role": "user",
+          "content": "Explain why a Bloom filter can have false positives but never false negatives in three concise sentences."
+        }
+      ]
+    },
+    {
+      "id": "norm-12",
+      "category": "normal",
+      "user_id": "bench-main",
+      "stream": true,
+      "max_tokens": 110,
+      "temperature": 0.1,
+      "bypass_cache": false,
+      "kill_after_tokens": null,
+      "messages": [
+        {
+          "role": "system",
+          "content": "You are a concise senior systems engineer."
+        },
+        {
+          "role": "user",
+          "content": "Explain how TLS 1.3 negotiates a shared symmetric session key in three concise sentences."
+        }
+      ]
+    },
+    {
+      "id": "norm-13",
+      "category": "normal",
+      "user_id": "bench-main",
+      "stream": true,
+      "max_tokens": 110,
+      "temperature": 0.1,
+      "bypass_cache": false,
+      "kill_after_tokens": null,
+      "messages": [
+        {
+          "role": "system",
+          "content": "You are a concise senior systems engineer."
+        },
+        {
+          "role": "user",
+          "content": "Explain why bounded queues and backpressure prevent out-of-memory crashes in streaming services in three concise sentences."
+        }
+      ]
+    },
+    {
+      "id": "norm-14",
+      "category": "normal",
+      "user_id": "bench-main",
+      "stream": true,
+      "max_tokens": 110,
+      "temperature": 0.1,
+      "bypass_cache": false,
+      "kill_after_tokens": null,
+      "messages": [
+        {
+          "role": "system",
+          "content": "You are a concise senior systems engineer."
+        },
+        {
+          "role": "user",
+          "content": "Explain how idempotency keys prevent duplicate charges when API clients retry timed-out requests in three concise sentences."
+        }
+      ]
+    },
+    {
+      "id": "norm-15",
+      "category": "normal",
+      "user_id": "bench-main",
+      "stream": true,
+      "max_tokens": 110,
+      "temperature": 0.1,
+      "bypass_cache": false,
+      "kill_after_tokens": null,
+      "messages": [
+        {
+          "role": "system",
+          "content": "You are a concise senior systems engineer."
+        },
+        {
+          "role": "user",
+          "content": "Explain how an LSM-tree achieves high write throughput using memtables and SSTables in three concise sentences."
+        }
+      ]
+    },
+    {
+      "id": "cache-01",
+      "category": "semantic_paraphrase",
+      "source_id": "norm-01",
+      "user_id": "bench-main",
+      "stream": true,
+      "max_tokens": 110,
+      "temperature": 0.1,
+      "bypass_cache": false,
+      "kill_after_tokens": null,
+      "messages": [
+        {
+          "role": "system",
+          "content": "You are a concise senior systems engineer."
+        },
+        {
+          "role": "user",
+          "content": "In three brief sentences, explain how a TCP 3-way handshake sets up a connection."
+        }
+      ]
+    },
+    {
+      "id": "cache-02",
+      "category": "semantic_paraphrase",
+      "source_id": "norm-02",
+      "user_id": "bench-main",
+      "stream": true,
+      "max_tokens": 110,
+      "temperature": 0.1,
+      "bypass_cache": false,
+      "kill_after_tokens": null,
+      "messages": [
+        {
+          "role": "system",
+          "content": "You are a concise senior systems engineer."
+        },
+        {
+          "role": "user",
+          "content": "In three brief sentences, explain how a mutex differs from a counting semaphore."
+        }
+      ]
+    },
+    {
+      "id": "cache-03",
+      "category": "semantic_paraphrase",
+      "source_id": "norm-03",
+      "user_id": "bench-main",
+      "stream": true,
+      "max_tokens": 110,
+      "temperature": 0.1,
+      "bypass_cache": false,
+      "kill_after_tokens": null,
+      "messages": [
+        {
+          "role": "system",
+          "content": "You are a concise senior systems engineer."
+        },
+        {
+          "role": "user",
+          "content": "In three brief sentences, explain how B-tree database indexes accelerate range queries."
+        }
+      ]
+    },
+    {
+      "id": "cache-04",
+      "category": "semantic_paraphrase",
+      "source_id": "norm-04",
+      "user_id": "bench-main",
+      "stream": true,
+      "max_tokens": 110,
+      "temperature": 0.1,
+      "bypass_cache": false,
+      "kill_after_tokens": null,
+      "messages": [
+        {
+          "role": "system",
+          "content": "You are a concise senior systems engineer."
+        },
+        {
+          "role": "user",
+          "content": "In three brief sentences, explain how consistent hashing reduces key redistribution when nodes are added or removed."
+        }
+      ]
+    },
+    {
+      "id": "cache-05",
+      "category": "semantic_paraphrase",
+      "source_id": "norm-05",
+      "user_id": "bench-main",
+      "stream": true,
+      "max_tokens": 110,
+      "temperature": 0.1,
+      "bypass_cache": false,
+      "kill_after_tokens": null,
+      "messages": [
+        {
+          "role": "system",
+          "content": "You are a concise senior systems engineer."
+        },
+        {
+          "role": "user",
+          "content": "In three brief sentences, explain how the Raft consensus algorithm elects a leader and avoids split-brain writes."
+        }
+      ]
+    },
+    {
+      "id": "cache-06",
+      "category": "semantic_paraphrase",
+      "source_id": "norm-06",
+      "user_id": "bench-main",
+      "stream": true,
+      "max_tokens": 110,
+      "temperature": 0.1,
+      "bypass_cache": false,
+      "kill_after_tokens": null,
+      "messages": [
+        {
+          "role": "system",
+          "content": "You are a concise senior systems engineer."
+        },
+        {
+          "role": "user",
+          "content": "In three brief sentences, explain how Write-Ahead Logging in SQLite allows concurrent reads while writing."
+        }
+      ]
+    },
+    {
+      "id": "cache-07",
+      "category": "semantic_paraphrase",
+      "source_id": "norm-07",
+      "user_id": "bench-main",
+      "stream": true,
+      "max_tokens": 110,
+      "temperature": 0.1,
+      "bypass_cache": false,
+      "kill_after_tokens": null,
+      "messages": [
+        {
+          "role": "system",
+          "content": "You are a concise senior systems engineer."
+        },
+        {
+          "role": "user",
+          "content": "In three brief sentences, describe the closed, open, and half-open states in the circuit breaker pattern."
+        }
+      ]
+    },
+    {
+      "id": "cache-08",
+      "category": "semantic_paraphrase",
+      "source_id": "norm-08",
+      "user_id": "bench-main",
+      "stream": true,
+      "max_tokens": 110,
+      "temperature": 0.1,
+      "bypass_cache": false,
+      "kill_after_tokens": null,
+      "messages": [
+        {
+          "role": "system",
+          "content": "You are a concise senior systems engineer."
+        },
+        {
+          "role": "user",
+          "content": "In three brief sentences, explain how token bucket rate limiting handles bursty traffic."
+        }
+      ]
+    },
+    {
+      "id": "cache-09",
+      "category": "semantic_paraphrase",
+      "source_id": "norm-09",
+      "user_id": "bench-main",
+      "stream": true,
+      "max_tokens": 110,
+      "temperature": 0.1,
+      "bypass_cache": false,
+      "kill_after_tokens": null,
+      "messages": [
+        {
+          "role": "system",
+          "content": "You are a concise senior systems engineer."
+        },
+        {
+          "role": "user",
+          "content": "In three brief sentences, explain how Server-Sent Events (SSE) stream incremental HTTP updates."
+        }
+      ]
+    },
+    {
+      "id": "cache-10",
+      "category": "semantic_paraphrase",
+      "source_id": "norm-10",
+      "user_id": "bench-main",
+      "stream": true,
+      "max_tokens": 110,
+      "temperature": 0.1,
+      "bypass_cache": false,
+      "kill_after_tokens": null,
+      "messages": [
+        {
+          "role": "system",
+          "content": "You are a concise senior systems engineer."
+        },
+        {
+          "role": "user",
+          "content": "In three brief sentences, explain how Multi-Version Concurrency Control prevents readers from blocking writers."
+        }
+      ]
+    },
+    {
+      "id": "kill-01",
+      "category": "mid_stream_kill",
+      "user_id": "bench-main",
+      "stream": true,
+      "max_tokens": 140,
+      "temperature": 0.1,
+      "bypass_cache": true,
+      "kill_after_tokens": 6,
+      "messages": [
+        {
+          "role": "system",
+          "content": "You are a concise senior systems engineer."
+        },
+        {
+          "role": "user",
+          "content": "List four engineering steps to safely migrate a production PostgreSQL schema with zero downtime."
+        }
+      ]
+    },
+    {
+      "id": "kill-02",
+      "category": "mid_stream_kill",
+      "user_id": "bench-main",
+      "stream": true,
+      "max_tokens": 140,
+      "temperature": 0.1,
+      "bypass_cache": true,
+      "kill_after_tokens": 6,
+      "messages": [
+        {
+          "role": "system",
+          "content": "You are a concise senior systems engineer."
+        },
+        {
+          "role": "user",
+          "content": "Explain four practical ways to diagnose a sudden p99 latency spike in a Kubernetes microservice."
+        }
+      ]
+    },
+    {
+      "id": "kill-03",
+      "category": "mid_stream_kill",
+      "user_id": "bench-main",
+      "stream": true,
+      "max_tokens": 140,
+      "temperature": 0.1,
+      "bypass_cache": true,
+      "kill_after_tokens": 7,
+      "messages": [
+        {
+          "role": "system",
+          "content": "You are a concise senior systems engineer."
+        },
+        {
+          "role": "user",
+          "content": "Describe four trade-offs between Kafka log compaction and time-based topic retention."
+        }
+      ]
+    },
+    {
+      "id": "kill-04",
+      "category": "mid_stream_kill",
+      "user_id": "bench-main",
+      "stream": true,
+      "max_tokens": 140,
+      "temperature": 0.1,
+      "bypass_cache": true,
+      "kill_after_tokens": 6,
+      "messages": [
+        {
+          "role": "system",
+          "content": "You are a concise senior systems engineer."
+        },
+        {
+          "role": "user",
+          "content": "Explain four causes of cache stampedes in Redis and how request coalescing mitigates them."
+        }
+      ]
+    },
+    {
+      "id": "kill-05",
+      "category": "mid_stream_kill",
+      "user_id": "bench-main",
+      "stream": true,
+      "max_tokens": 140,
+      "temperature": 0.1,
+      "bypass_cache": true,
+      "kill_after_tokens": 7,
+      "messages": [
+        {
+          "role": "system",
+          "content": "You are a concise senior systems engineer."
+        },
+        {
+          "role": "user",
+          "content": "Summarize four concrete differences between gRPC HTTP/2 streaming and REST over HTTP/1.1."
+        }
+      ]
+    },
+    {
+      "id": "kill-06",
+      "category": "mid_stream_kill",
+      "user_id": "bench-main",
+      "stream": true,
+      "max_tokens": 140,
+      "temperature": 0.1,
+      "bypass_cache": true,
+      "kill_after_tokens": 6,
+      "messages": [
+        {
+          "role": "system",
+          "content": "You are a concise senior systems engineer."
+        },
+        {
+          "role": "user",
+          "content": "Explain four techniques for preventing cascading retries during a downstream database outage."
+        }
+      ]
+    },
+    {
+      "id": "kill-07",
+      "category": "mid_stream_kill",
+      "user_id": "bench-main",
+      "stream": true,
+      "max_tokens": 140,
+      "temperature": 0.1,
+      "bypass_cache": true,
+      "kill_after_tokens": 7,
+      "messages": [
+        {
+          "role": "system",
+          "content": "You are a concise senior systems engineer."
+        },
+        {
+          "role": "user",
+          "content": "Describe four signals you inspect when debugging Python asyncio event-loop starvation."
+        }
+      ]
+    },
+    {
+      "id": "kill-08",
+      "category": "mid_stream_kill",
+      "user_id": "bench-main",
+      "stream": true,
+      "max_tokens": 140,
+      "temperature": 0.1,
+      "bypass_cache": true,
+      "kill_after_tokens": 6,
+      "messages": [
+        {
+          "role": "system",
+          "content": "You are a concise senior systems engineer."
+        },
+        {
+          "role": "user",
+          "content": "Explain four reasons why distributed locks with lease timeouts still require fencing tokens."
+        }
+      ]
+    },
+    {
+      "id": "kill-09",
+      "category": "mid_stream_kill",
+      "user_id": "bench-main",
+      "stream": true,
+      "max_tokens": 140,
+      "temperature": 0.1,
+      "bypass_cache": true,
+      "kill_after_tokens": 7,
+      "messages": [
+        {
+          "role": "system",
+          "content": "You are a concise senior systems engineer."
+        },
+        {
+          "role": "user",
+          "content": "Summarize four strategies for reducing tail latency in multi-region read replicas."
+        }
+      ]
+    },
+    {
+      "id": "kill-10",
+      "category": "mid_stream_kill",
+      "user_id": "bench-main",
+      "stream": true,
+      "max_tokens": 140,
+      "temperature": 0.1,
+      "bypass_cache": true,
+      "kill_after_tokens": 6,
+      "messages": [
+        {
+          "role": "system",
+          "content": "You are a concise senior systems engineer."
+        },
+        {
+          "role": "user",
+          "content": "Explain four checks to include in a canary rollout before promoting traffic to 100 percent."
+        }
+      ]
+    },
+    {
+      "id": "budget-01",
+      "category": "budget_probe",
+      "user_id": "bench-tight-5",
+      "stream": false,
+      "max_tokens": 120,
+      "temperature": 0.1,
+      "bypass_cache": true,
+      "kill_after_tokens": null,
+      "messages": [
+        {
+          "role": "system",
+          "content": "You are a concise senior systems engineer."
+        },
+        {
+          "role": "user",
+          "content": "Summarize key design invariant #1 for transactional ledger accounting in two sentences."
+        }
+      ]
+    },
+    {
+      "id": "budget-02",
+      "category": "budget_probe",
+      "user_id": "bench-tight-5",
+      "stream": false,
+      "max_tokens": 120,
+      "temperature": 0.1,
+      "bypass_cache": true,
+      "kill_after_tokens": null,
+      "messages": [
+        {
+          "role": "system",
+          "content": "You are a concise senior systems engineer."
+        },
+        {
+          "role": "user",
+          "content": "Summarize key design invariant #2 for transactional ledger accounting in two sentences."
+        }
+      ]
+    },
+    {
+      "id": "budget-03",
+      "category": "budget_probe",
+      "user_id": "bench-tight-5",
+      "stream": false,
+      "max_tokens": 120,
+      "temperature": 0.1,
+      "bypass_cache": true,
+      "kill_after_tokens": null,
+      "messages": [
+        {
+          "role": "system",
+          "content": "You are a concise senior systems engineer."
+        },
+        {
+          "role": "user",
+          "content": "Summarize key design invariant #3 for transactional ledger accounting in two sentences."
+        }
+      ]
+    },
+    {
+      "id": "budget-04",
+      "category": "budget_probe",
+      "user_id": "bench-tight-5",
+      "stream": false,
+      "max_tokens": 120,
+      "temperature": 0.1,
+      "bypass_cache": true,
+      "kill_after_tokens": null,
+      "messages": [
+        {
+          "role": "system",
+          "content": "You are a concise senior systems engineer."
+        },
+        {
+          "role": "user",
+          "content": "Summarize key design invariant #4 for transactional ledger accounting in two sentences."
+        }
+      ]
+    },
+    {
+      "id": "budget-05",
+      "category": "budget_probe",
+      "user_id": "bench-tight-5",
+      "stream": false,
+      "max_tokens": 120,
+      "temperature": 0.1,
+      "bypass_cache": true,
+      "kill_after_tokens": null,
+      "messages": [
+        {
+          "role": "system",
+          "content": "You are a concise senior systems engineer."
+        },
+        {
+          "role": "user",
+          "content": "Summarize key design invariant #5 for transactional ledger accounting in two sentences."
+        }
+      ]
+    }
+  ]
+}

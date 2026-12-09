@@ -1,0 +1,276 @@
+{
+  "recorded_at_utc": "2026-12-09T06:21:40Z",
+  "execution_mode": "100% live upstream models via Hugging Face Router (ZERO simulated numbers)",
+  "router_endpoint": "https://router.huggingface.co/v1/chat/completions",
+  "models": {
+    "primary": "Qwen/Qwen2.5-72B-Instruct",
+    "fallback_1": "meta-llama/Llama-3.3-70B-Instruct",
+    "secondary": "deepseek-ai/DeepSeek-V3",
+    "fast_tier": "meta-llama/Llama-3.1-8B-Instruct"
+  },
+  "embedder": "fastembed:BAAI/bge-small-en-v1.5 (384-dim ONNX, cosine >= 0.92)",
+  "environment": {
+    "platform": "macOS-26.6.2-arm64-arm-64bit",
+    "python": "3.12.14",
+    "cpu_count": 10
+  },
+  "dataset": {
+    "dataset_id": "llm-gateway-live-40-5714",
+    "seed": 20261209,
+    "counts": {
+      "total": 40,
+      "normal": 15,
+      "semantic_paraphrase": 10,
+      "mid_stream_kill": 10,
+      "budget_probe": 5
+    }
+  },
+  "methodology_notes": [
+    "All 40 workload requests + 20 concurrent budget contention probes hit live Hugging Face Router endpoints.",
+    "For each of the 10 mid-stream kill trials, primary streams 6-7 real tokens from Qwen/Qwen2.5-72B-Instruct before the upstream HTTP stream is severed; the primary breaker is reset between independent kill trials so every trial tests live mid-stream failover to meta-llama/Llama-3.3-70B-Instruct.",
+    "Semantic cache uses local ONNX BAAI/bge-small-en-v1.5 embeddings (warmed up at server start) with cosine >= 0.92 threshold."
+  ],
+  "headline": {
+    "mid_stream_kill_survival_baseline_pct": 0.0,
+    "mid_stream_kill_survival_gateway_pct": 100.0,
+    "semantic_cache_hit_rate_pct": 100.0,
+    "semantic_cache_baseline_avg_ms": 2534.78,
+    "semantic_cache_gateway_avg_ms": 87.37,
+    "semantic_cache_speedup_x": 29.0,
+    "steady_state_cost_savings_pct": 39.4,
+    "budget_20_overrun_baseline_usd": 0.000312,
+    "budget_20_overrun_gateway_usd": 0.0,
+    "ttft_p50_baseline_ms": 646.63,
+    "ttft_p95_baseline_ms": 2663.38,
+    "ttft_p50_gateway_ms": 603.96,
+    "ttft_p95_gateway_ms": 1112.71
+  },
+  "baseline": {
+    "system": "baseline",
+    "workload_requests": 40,
+    "normal_streaming": {
+      "count": 15,
+      "succeeded": 15,
+      "ttft_p50_ms": 813.42,
+      "ttft_p95_ms": 3996.53,
+      "total_p50_ms": 3580.41,
+      "cost_usd": 0.000658
+    },
+    "semantic_cache_phase": {
+      "count": 10,
+      "hits": 0,
+      "hit_rate_pct": 0.0,
+      "avg_latency_ms": 2534.78,
+      "hit_p50_ms": null,
+      "hit_p95_ms": null,
+      "avg_similarity": 0.0,
+      "cost_usd": 0.000397
+    },
+    "mid_stream_kill_phase": {
+      "count": 10,
+      "survived_http_200": 0,
+      "survival_rate_pct": 0.0,
+      "aborted_or_truncated": 10,
+      "avg_recovery_ms": null,
+      "cost_usd": 0.000192
+    },
+    "budget_5_probes": {
+      "count": 5,
+      "accepted_200": 5,
+      "rejected_402": 0,
+      "limit_usd": 0.00016,
+      "spent_usd": 0.000167,
+      "overrun_usd": 7e-06
+    },
+    "budget_contention_20": {
+      "concurrency": 20,
+      "accepted_200": 20,
+      "rejected_402": 0,
+      "other_status": 0,
+      "limit_usd": 0.00025,
+      "spent_usd": 0.000562,
+      "overrun_usd": 0.000312
+    },
+    "overall_streaming": {
+      "count": 35,
+      "succeeded": 25,
+      "success_rate_pct": 71.4,
+      "ttft_p50_ms": 646.63,
+      "ttft_p95_ms": 2663.38,
+      "total_p50_ms": 2599.88,
+      "total_p95_ms": 7897.45,
+      "total_cost_usd": 0.001247
+    },
+    "main_budget_snapshot": {
+      "user_id": "bench-main",
+      "limit_usd": 1.0,
+      "spent_usd": 0.001241,
+      "reserved_usd": 0.0,
+      "remaining_usd": 0.998759,
+      "overrun_usd": 0.0,
+      "token_limit": null,
+      "spent_tokens": 3284,
+      "reserved_tokens": 0,
+      "request_count": 35,
+      "rejected_count": 0
+    },
+    "health_snapshot": {
+      "status": "ok",
+      "mode": "baseline",
+      "primary_model": "Qwen/Qwen2.5-72B-Instruct"
+    }
+  },
+  "resilient_gateway": {
+    "system": "resilient_gateway",
+    "workload_requests": 40,
+    "normal_streaming": {
+      "count": 15,
+      "succeeded": 15,
+      "ttft_p50_ms": 725.64,
+      "ttft_p95_ms": 1238.95,
+      "total_p50_ms": 2792.75,
+      "cost_usd": 0.000639
+    },
+    "semantic_cache_phase": {
+      "count": 10,
+      "hits": 10,
+      "hit_rate_pct": 100.0,
+      "avg_latency_ms": 87.37,
+      "hit_p50_ms": 85.4,
+      "hit_p95_ms": 125.4,
+      "avg_similarity": 0.9585,
+      "cost_usd": 0.0
+    },
+    "mid_stream_kill_phase": {
+      "count": 10,
+      "survived_http_200": 10,
+      "survival_rate_pct": 100.0,
+      "aborted_or_truncated": 0,
+      "avg_recovery_ms": 736.34,
+      "cost_usd": 0.001024
+    },
+    "budget_5_probes": {
+      "count": 5,
+      "accepted_200": 0,
+      "rejected_402": 5,
+      "limit_usd": 0.00016,
+      "spent_usd": 0.0,
+      "overrun_usd": 0.0
+    },
+    "budget_contention_20": {
+      "concurrency": 20,
+      "accepted_200": 2,
+      "rejected_402": 18,
+      "other_status": 0,
+      "limit_usd": 0.00025,
+      "spent_usd": 5.6e-05,
+      "overrun_usd": 0.0
+    },
+    "overall_streaming": {
+      "count": 35,
+      "succeeded": 35,
+      "success_rate_pct": 100.0,
+      "ttft_p50_ms": 603.96,
+      "ttft_p95_ms": 1112.71,
+      "total_p50_ms": 2511.49,
+      "total_p95_ms": 3697.88,
+      "total_cost_usd": 0.001663
+    },
+    "main_budget_snapshot": {
+      "user_id": "bench-main",
+      "limit_usd": 1.0,
+      "spent_usd": 0.001665,
+      "reserved_usd": 0.0,
+      "remaining_usd": 0.998335,
+      "overrun_usd": 0.0,
+      "token_limit": null,
+      "spent_tokens": 4556,
+      "reserved_tokens": 0,
+      "request_count": 25,
+      "rejected_count": 0
+    },
+    "health_snapshot": {
+      "status": "ok",
+      "mode": "resilient",
+      "providers": [
+        {
+          "provider": "primary",
+          "state": "closed",
+          "window_samples": 2,
+          "window_error_rate": 0.0,
+          "consecutive_failures": 0,
+          "total_requests": 27,
+          "total_failures": 10,
+          "mid_stream_kills": 10,
+          "ewma_ttft_ms": 706.3,
+          "cooldown_remaining_s": 0.0,
+          "state_transitions": 0,
+          "model_id": "Qwen/Qwen2.5-72B-Instruct",
+          "tier": "primary",
+          "priority": 0
+        },
+        {
+          "provider": "fallback_1",
+          "state": "closed",
+          "window_samples": 0,
+          "window_error_rate": 0.0,
+          "consecutive_failures": 0,
+          "total_requests": 10,
+          "total_failures": 0,
+          "mid_stream_kills": 0,
+          "ewma_ttft_ms": 684.5,
+          "cooldown_remaining_s": 0.0,
+          "state_transitions": 0,
+          "model_id": "meta-llama/Llama-3.3-70B-Instruct",
+          "tier": "fallback",
+          "priority": 1
+        },
+        {
+          "provider": "secondary",
+          "state": "closed",
+          "window_samples": 0,
+          "window_error_rate": 0.0,
+          "consecutive_failures": 0,
+          "total_requests": 0,
+          "total_failures": 0,
+          "mid_stream_kills": 0,
+          "ewma_ttft_ms": null,
+          "cooldown_remaining_s": 0.0,
+          "state_transitions": 0,
+          "model_id": "deepseek-ai/DeepSeek-V3",
+          "tier": "secondary",
+          "priority": 2
+        },
+        {
+          "provider": "fast_tier",
+          "state": "closed",
+          "window_samples": 0,
+          "window_error_rate": 0.0,
+          "consecutive_failures": 0,
+          "total_requests": 0,
+          "total_failures": 0,
+          "mid_stream_kills": 0,
+          "ewma_ttft_ms": null,
+          "cooldown_remaining_s": 0.0,
+          "state_transitions": 0,
+          "model_id": "meta-llama/Llama-3.1-8B-Instruct",
+          "tier": "fast",
+          "priority": 3
+        }
+      ],
+      "cache": {
+        "embedder": "fastembed:BAAI/bge-small-en-v1.5",
+        "similarity_threshold": 0.92,
+        "entries": 15,
+        "max_entries": 2048,
+        "ttl_seconds": 3600.0,
+        "hits": 10,
+        "misses": 15,
+        "hit_rate": 0.4,
+        "avg_hit_latency_ms": 70.12,
+        "estimated_saved_usd": 0.000434
+      },
+      "faults": {}
+    }
+  }
+}
