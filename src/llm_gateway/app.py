@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Any
 
 from fastapi import FastAPI, Header, HTTPException, Request
-from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, StreamingResponse
+from fastapi.responses import JSONResponse, PlainTextResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
@@ -358,15 +358,11 @@ def create_app(
 
     ui_dir = runtime.ui_dir
     if ui_dir.is_dir():
-        @app.get("/")
-        async def ui_index():
-            return FileResponse(ui_dir / "index.html")
-
-        app.mount("/static", StaticFiles(directory=str(ui_dir)), name="static")
-        if (ui_dir / "data").is_dir():
-            app.mount("/data", StaticFiles(directory=str(ui_dir / "data")), name="data")
         doc_dir = ui_dir.parent / "doc"
         if doc_dir.is_dir():
             app.mount("/doc", StaticFiles(directory=str(doc_dir)), name="doc")
+        # Serve ui/ at root so relative assets (./styles.css, ./app.js, ./data/*)
+        # resolve identically on local FastAPI and static AWS CloudFront + S3 hosting.
+        app.mount("/", StaticFiles(directory=str(ui_dir), html=True), name="ui")
 
     return app

@@ -1,4 +1,4 @@
-"""Atomic per-user USD and token budget accounting (SQLite transactional + Postgres option)."""
+"""Atomic per-user USD and token budget accounting (SQLite WAL BEGIN IMMEDIATE)."""
 
 from __future__ import annotations
 

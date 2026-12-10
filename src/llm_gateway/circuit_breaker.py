@@ -81,8 +81,22 @@ class SlidingWindowBreaker:
                 self.state_transitions += 1
             return self._state
 
+    def can_route(self) -> bool:
+        """Side-effect-free readiness check for candidate ordering/cost estimation."""
+        with self._lock:
+            now = self._clock()
+            self._prune(now)
+            if self._state == BreakerState.CLOSED:
+                return True
+            if self._state == BreakerState.OPEN:
+                return (
+                    self._opened_at is not None
+                    and now - self._opened_at >= self._current_cooldown
+                )
+            return not self._half_open_in_flight
+
     def allow_request(self) -> bool:
-        """Return True if a request may be routed to this provider right now."""
+        """Acquire permission to dispatch a request (claims single HALF_OPEN probe slot)."""
         with self._lock:
             now = self._clock()
             self._prune(now)
@@ -101,6 +115,12 @@ class SlidingWindowBreaker:
                 return True
             return False
 
+    def release_probe(self) -> None:
+        """Release an acquired HALF_OPEN probe slot if the request was cancelled before outcome."""
+        with self._lock:
+            if self._state == BreakerState.HALF_OPEN and self._half_open_in_flight:
+                self._half_open_in_flight = False
+
     def record_success(self, ttft_ms: float | None = None) -> None:
         with self._lock:
             now = self._clock()
@@ -115,6 +135,10 @@ class SlidingWindowBreaker:
                     self._ewma_ttft_ms = 0.3 * ttft_ms + 0.7 * self._ewma_ttft_ms
 
             if self._state in (BreakerState.HALF_OPEN, BreakerState.OPEN):
+                # Clear pre-open failure samples so a recovered provider does not
+                # immediately re-trip on the sliding-window error rate from old errors.
+                self._samples.clear()
+                self._samples.append(OutcomeSample(now, True, ttft_ms, None))
                 self._state = BreakerState.CLOSED
                 self._opened_at = None
                 self._current_cooldown = self.base_cooldown_seconds
@@ -264,7 +288,7 @@ class ProviderRouter:
         for spec in ordered:
             if spec.name in excluded:
                 continue
-            if self.breakers[spec.name].allow_request():
+            if self.breakers[spec.name].can_route():
                 allowed.append(spec)
             else:
                 blocked.append(spec)

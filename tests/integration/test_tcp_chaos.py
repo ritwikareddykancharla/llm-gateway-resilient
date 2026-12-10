@@ -405,3 +405,117 @@ async def test_primary_503_outage_and_concurrent_budget_402(tmp_path) -> None:
         await app.state.runtime.aclose()
     finally:
         await chaos.stop()
+
+
+@pytest.mark.asyncio
+async def test_client_disconnect_mid_stream_bills_partial_tokens(tmp_path) -> None:
+    """Disconnecting after receiving partial SSE chunks must settle partial cost, not $0.00."""
+    chaos = LocalTcpChaosServer()
+    chaos.primary_mode = "ok"
+    chaos.chunk_delay_s = 0.01
+    await chaos.start()
+    try:
+        cfg = _make_config(chaos.port, str(tmp_path / "disconnect.db"))
+        app = create_app(cfg)
+        rt = app.state.runtime
+        rt.budget_store.set_budget("u-drop", limit_usd=1.0, reset_spent=True)
+
+        messages = [{"role": "user", "content": "Explain TCP three-way handshake."}]
+        trace, cache_res, reservation = rt.orchestrator.prepare_request(
+            user_id="u-drop",
+            messages=messages,
+            requested_model="auto",
+            max_tokens=64,
+            temperature=0.2,
+            stream=True,
+            bypass_cache=True,
+        )
+        gen = rt.orchestrator.stream_response(
+            trace=trace,
+            cache_res=cache_res,
+            reservation=reservation,
+            messages=messages,
+            requested_model="auto",
+            max_tokens=64,
+            temperature=0.2,
+            bypass_cache=True,
+        )
+        # Consume role frame + 2 content chunks, then close generator to simulate client drop.
+        emitted = 0
+        async for frame in gen:
+            if '"content":"' in frame and '"content":""' not in frame:
+                emitted += 1
+                if emitted >= 2:
+                    break
+        await gen.aclose()
+
+        snap = rt.budget_store.get_budget("u-drop")
+        assert snap.reserved_usd == pytest.approx(0.0)
+        assert snap.spent_usd > 0.0
+        assert snap.spent_tokens > 0
+        await rt.aclose()
+    finally:
+        await chaos.stop()
+
+
+@pytest.mark.asyncio
+async def test_half_open_probe_reaches_primary_and_closes_breaker_end_to_end(tmp_path) -> None:
+    """End-to-end orchestrator regression test: prepare_request() followed by stream_response()
+    after cooldown must dispatch the HALF_OPEN probe to primary and close its breaker."""
+    chaos = LocalTcpChaosServer()
+    chaos.primary_mode = "ok"
+    chaos.chunk_delay_s = 0.005
+    await chaos.start()
+    try:
+        clock_now = [100.0]
+
+        def fake_clock() -> float:
+            return clock_now[0]
+
+        cfg = _make_config(chaos.port, str(tmp_path / "probe_e2e.db"))
+        cfg.circuit_failure_threshold = 2
+        cfg.circuit_cooldown_seconds = 10.0
+        app = create_app(cfg)
+        rt = app.state.runtime
+        # Inject deterministic clock on primary breaker so we can advance past cooldown cleanly.
+        primary_breaker = rt.router.breakers["primary"]
+        primary_breaker._clock = fake_clock
+
+        # Trip primary breaker OPEN.
+        primary_breaker.record_failure("http_503")
+        primary_breaker.record_failure("http_503")
+        assert primary_breaker.state().value == "open"
+
+        # Advance past cooldown and run full prepare_request -> stream_response cycle.
+        clock_now[0] += 12.0
+        messages = [{"role": "user", "content": "Explain TCP three-way handshake."}]
+        trace, cache_res, reservation = rt.orchestrator.prepare_request(
+            user_id="u-probe",
+            messages=messages,
+            requested_model="auto",
+            max_tokens=64,
+            temperature=0.2,
+            stream=True,
+            bypass_cache=True,
+        )
+        frames = []
+        async for frame in rt.orchestrator.stream_response(
+            trace=trace,
+            cache_res=cache_res,
+            reservation=reservation,
+            messages=messages,
+            requested_model="auto",
+            max_tokens=64,
+            temperature=0.2,
+            bypass_cache=True,
+        ):
+            frames.append(frame)
+
+        assert chaos.primary_calls == 1
+        assert chaos.fallback_calls == 0
+        assert trace.final_provider == "primary"
+        assert primary_breaker.state().value == "closed"
+        assert any("[DONE]" in f for f in frames)
+        await rt.aclose()
+    finally:
+        await chaos.stop()

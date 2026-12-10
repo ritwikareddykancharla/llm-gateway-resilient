@@ -125,3 +125,37 @@ def test_router_skips_open_breakers_and_honors_tier_preference() -> None:
     router.breakers["fast_tier"].record_failure("err")
     candidates_all_open = [p.name for p in router.ordered_candidates()]
     assert candidates_all_open[0] == "primary"  # opened earliest -> smallest remaining cooldown
+
+
+def test_ordered_candidates_is_side_effect_free_across_half_open_cooldown() -> None:
+    """Calling ordered_candidates() twice (e.g. prepare_request then stream_response)
+    must not leak the single HALF_OPEN probe slot before actual dispatch."""
+    clock = FakeClock()
+    router = ProviderRouter(_specs(), failure_threshold=2, cooldown_seconds=10.0, clock=clock)
+
+    router.breakers["primary"].record_failure("kill", mid_stream=True)
+    router.breakers["primary"].record_failure("kill", mid_stream=True)
+    assert router.breakers["primary"].state() == BreakerState.OPEN
+
+    # Advance past cooldown; repeated candidate lookups must NOT consume the probe slot.
+    clock.advance(11.0)
+    first_lookup = [p.name for p in router.ordered_candidates()]
+    second_lookup = [p.name for p in router.ordered_candidates()]
+    assert first_lookup[0] == "primary"
+    assert second_lookup[0] == "primary"
+
+    # Explicit dispatch acquisition claims the single HALF_OPEN probe slot.
+    assert router.breakers["primary"].allow_request() is True
+    assert router.breakers["primary"].state() == BreakerState.HALF_OPEN
+    assert router.breakers["primary"].can_route() is False
+
+    # Releasing a cancelled probe frees the slot for the next caller.
+    router.breakers["primary"].release_probe()
+    assert router.breakers["primary"].can_route() is True
+    assert router.breakers["primary"].allow_request() is True
+
+    # Probe success closes the breaker and resets stale pre-open failure samples.
+    router.breakers["primary"].record_success(ttft_ms=95.0)
+    assert router.breakers["primary"].state() == BreakerState.CLOSED
+    assert router.breakers["primary"].snapshot()["window_samples"] == 1
+    assert router.breakers["primary"].snapshot()["window_error_rate"] == 0.0

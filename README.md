@@ -1,14 +1,14 @@
 # Resilient LLM Gateway
 
-**Design:** [doc/system_design.md](doc/system_design.md) · **API:** [doc/api.md](doc/api.md) · **UI:** static FastAPI dashboard served at `/`
+**Design:** [doc/system_design.md](doc/system_design.md) · **API:** [doc/api.md](doc/api.md) · **Architecture Review:** [doc/fable52_review.md](doc/fable52_review.md) · **UI:** static dashboard served at `/` (FastAPI & AWS CloudFront S3 ready)
 
-An OpenAI-compatible FastAPI LLM gateway (`/v1/chat/completions`, both non-streaming JSON and Server-Sent Events streaming) built around the assumption that upstream LLM providers drop connections mid-stream, spike in latency, and race under concurrent billing load. It ships with a naive single-provider baseline implementing the same HTTP surface, a real raw-TCP mid-stream abort integration test, a deterministic 40-request + 20-concurrent live benchmark harness, and a static trace explorer UI.
+An OpenAI-compatible FastAPI LLM gateway (`/v1/chat/completions`, both non-streaming JSON and Server-Sent Events streaming) built around the assumption that upstream LLM providers drop connections mid-stream, spike in latency, and race under concurrent billing load. It ships with a naive single-provider baseline implementing the same HTTP surface, a real raw-TCP mid-stream abort integration test (`writer.transport.abort()`), a deterministic 40-request + 20-concurrent live benchmark harness, and a static animated trace explorer UI.
 
 - **Mid-stream provider kill failover:** detects TCP aborts, premature EOFs (missing `[DONE]` / `finish_reason`), inter-token timeouts, and mid-stream upstream errors after tokens have already been flushed; preserves `already_generated_prefix`, switches to the next healthy fallback provider with continuation context, trims accidental prefix echo overlap, and finishes streaming over the **same HTTP 200 SSE connection**.
-- **Multi-provider routing & sliding-window circuit breakers:** routes across live upstream models via `https://router.huggingface.co/v1/chat/completions` (`Primary`: `Qwen/Qwen2.5-72B-Instruct`, `Fallback 1`: `meta-llama/Llama-3.3-70B-Instruct`, `Secondary`: `deepseek-ai/DeepSeek-V3`, `Fast Tier`: `meta-llama/Llama-3.1-8B-Instruct`) with per-provider rolling-window error tracking (`CLOSED` / `OPEN` / `HALF_OPEN`), exponential cooldown backoff, and EWMA TTFT telemetry.
-- **Atomic per-user USD and token budgets:** two-phase transactional ledger (`reserve` -> `finalize` / `release`) using SQLite WAL `BEGIN IMMEDIATE` write locks (configurable via `GATEWAY_DB_PATH` / `DATABASE_URL`). Exhausted budgets fail fast with `HTTP 402 Payment Required` before streaming starts and maintain `$0.00` overrun under concurrent contention.
-- **Dense-embedding semantic cache:** local ONNX embeddings via `fastembed` (`BAAI/bge-small-en-v1.5`, 384-dim, cosine `>= 0.92`) partitioned by system-prompt hash and persisted in SQLite, serving semantically paraphrased queries at `$0.00` upstream cost.
-- **Observability:** Prometheus text exposition at `/metrics`, structured per-request failover traces at `/v1/traces`, and a zero-build static UI at `/`.
+- **Multi-provider routing & sliding-window circuit breakers:** routes across live upstream models via `https://router.huggingface.co/v1/chat/completions` (`Primary`: `Qwen/Qwen2.5-72B-Instruct`, `Fallback 1`: `meta-llama/Llama-3.3-70B-Instruct`, `Secondary`: `deepseek-ai/DeepSeek-V3`, `Fast Tier`: `meta-llama/Llama-3.1-8B-Instruct`) with per-provider rolling-window error tracking (`CLOSED` / `OPEN` / `HALF_OPEN`), side-effect-free candidate ordering with dispatch-only single-probe acquisition, exponential cooldown backoff, and EWMA TTFT telemetry.
+- **Atomic per-user USD and token budgets (SQLite WAL):** two-phase transactional ledger (`reserve` -> `finalize` / `release`) using SQLite WAL `BEGIN IMMEDIATE` write locks (`GATEWAY_DB_PATH`). Exhausted budgets fail fast with `HTTP 402 Payment Required` before streaming starts, partial streams on abrupt client disconnect are settled in `finally`, and concurrent contention produces `$0.00` budget overrun. *(SQLite-only implementation; PostgreSQL `SELECT ... FOR UPDATE` for multi-replica horizontal scaling is documented as a migration design note in [`doc/system_design.md`](doc/system_design.md).)*
+- **Dense-embedding semantic cache:** local ONNX embeddings via `fastembed` (`BAAI/bge-small-en-v1.5`, 384-dim, cosine `>= 0.92`) partitioned by `sha256(system_messages)` and persisted in SQLite, serving semantically paraphrased queries in `87.4 ms` avg end-to-end (`70.12 ms` avg lookup, p95 `125.4 ms`) at `$0.00` upstream cost.
+- **Observability & static CloudFront UI:** Prometheus text exposition at `/metrics`, structured per-request failover traces at `/v1/traces`, and a zero-build static UI under `ui/` using strictly relative asset paths (`./data/results.json`, `./data/traces.json`, `./architecture.svg`).
 
 No agent framework is used. The router, circuit breakers, SSE orchestrator, prefix-overlap trimmer, transactional budget ledger, semantic cache, and Prometheus exposition are implemented directly in `src/llm_gateway/`.
 
@@ -19,6 +19,7 @@ No agent framework is used. The router, circuit breakers, SSE orchestrator, pref
 - Editable diagram source: [`doc/architecture.excalidraw`](doc/architecture.excalidraw) (generated by [`doc/make_architecture.py`](doc/make_architecture.py))
 - Low-level design, Mermaid sequence diagram, and failure modes: [`doc/system_design.md`](doc/system_design.md)
 - Complete HTTP / SSE API specification: [`doc/api.md`](doc/api.md)
+- Architecture & UI self-review log: [`doc/fable52_review.md`](doc/fable52_review.md)
 
 ## Quickstart
 
@@ -26,7 +27,7 @@ Requires [uv](https://docs.astral.sh/uv/) and Python 3.12+.
 
 ```bash
 uv sync
-uv run pytest -v                              # offline unit + real raw-TCP chaos server tests
+HF_TOKEN="" uv run pytest -v                  # offline unit + real raw-TCP chaos server tests
 
 # Start the Resilient LLM Gateway on :8000 (UI available at http://127.0.0.1:8000/)
 HF_TOKEN=hf_... ENABLE_FAULT_ADMIN=1 \
@@ -55,6 +56,13 @@ curl http://127.0.0.1:8000/metrics
 
 Pass `--mode baseline --port 8001` to run the naive single-provider baseline proxy.
 
+### Static AWS CloudFront / S3 UI Deployment
+
+`ui/` is completely self-contained (`index.html`, `styles.css`, `app.js`, `architecture.svg`, `data/results.json`, `data/traces.json`) and uses only relative `./` paths with zero inline event handlers:
+
+- Set the CloudFront **Default Root Object** to `index.html`.
+- Do **not** add a global `403/404 -> /index.html` SPA rewrite rule (which masks missing JSON assets with HTTP 200 HTML); serve `ui/` directly from S3 with `Cache-Control: public, max-age=300` on `data/*.json` and longer TTLs on static assets.
+
 ### Docker
 
 ```bash
@@ -66,53 +74,58 @@ Docker is not installed on the development machine where this repository was bui
 
 ## Live Benchmark Results
 
-Every number below comes directly from [`bench/results/results.json`](bench/results/results.json) and [`bench/results/live_traces.jsonl`](bench/results/live_traces.jsonl) produced by running `bench/run_live_bench.py` against live upstream models (zero simulated or mocked benchmark numbers).
+Every number below comes directly from [`bench/results/results.json`](bench/results/results.json) and [`bench/results/live_traces.jsonl`](bench/results/live_traces.jsonl) produced by running `bench/run_live_bench.py` against live Hugging Face Router endpoints (no mocked completions; mid-stream kills are injected client-side by closing the upstream HTTP stream after 6–7 chunks, while real raw-TCP `transport.abort()` is verified in [`tests/integration/test_tcp_chaos.py`](tests/integration/test_tcp_chaos.py)).
 
 - **Recorded:** `2026-12-09T06:21:40Z`
-- **Execution mode:** 100% live upstream models via Hugging Face Router (ZERO simulated numbers)
+- **Execution mode:** Live upstream inference via `https://router.huggingface.co/v1/chat/completions` (`Qwen/Qwen2.5-72B-Instruct` -> `meta-llama/Llama-3.3-70B-Instruct`); mid-stream kills injected after 6–7 real tokens via `X-Chaos-Kill-After-Tokens`
 - **Host:** `macOS-26.6.2-arm64-arm-64bit`, Python `3.12.14`, `10` logical CPUs
 - **Dataset:** `llm-gateway-live-40-5714` (`seed=20261209`, generated by `bench/gen_dataset.py`): `15` normal streaming queries, `10` semantically paraphrased queries, `10` deliberately killed mid-stream primary connections, and `5` concurrent over-budget probes (`40` requests total), plus a dedicated 20-concurrent-request budget contention stress wave.
 - **Embedder:** `fastembed:BAAI/bge-small-en-v1.5 (384-dim ONNX, cosine >= 0.92)`
 
-| Metric | Baseline (Single-Provider Proxy) | Resilient LLM Gateway | Measured Delta |
+| Metric | Baseline (Single-Provider Proxy) | Resilient LLM Gateway | Measured Delta & Context |
 | --- | ---: | ---: | --- |
-| **Mid-stream kill survival (10 live kills)** | 0/10 (0.0%) | **10/10 (100.0%)** | All 10 streams survived HTTP 200; avg fallback recovery 736.3 ms |
-| **Semantic cache hit rate (10 paraphrases)** | 0/10 (0.0%) | **10/10 (100.0%)** | Mean cosine similarity `0.9585` |
-| **Paraphrase query avg latency** | 2534.8 ms | **87.4 ms** | **29.0x faster** (p50 85.4 ms) at `$0.00` upstream cost |
-| **Steady-state upstream cost (15 normal + 10 paraphrases)** | $0.001055 | **$0.000639** | **39.4% cost savings** |
-| **Budget overrun: 20 concurrent requests (limit $0.000250)** | $0.000312 (20 x 200 / 0 x 402) | **$0.000000** (2 x 200 / 18 x 402) | Zero overrun via `BEGIN IMMEDIATE` reservations |
-| **Budget overrun: 5 concurrent probes (limit $0.000160)** | $0.000007 (5 x 200 / 0 x 402) | **$0.000000** (0 x 200 / 5 x 402) | Hard cap enforced before upstream dispatch |
+| **Mid-stream kill survival (10 live kills)** | 0/10 (0.0%) | **10/10 (100.0%)** | All 10 finished HTTP 200 + `[DONE]` (`3 stop` / `7 length`); avg fallback recovery `736.3 ms` |
+| **Semantic cache hit rate (10 paraphrases)** | 0/10 (0.0%) | **10/10 (100.0%)** | Mean cosine similarity `0.9585` (threshold `>= 0.92`) |
+| **Paraphrase query latency (avg / p50 / p95)** | 2534.8 ms avg | **87.4 ms avg** (p50 85.4 ms / p95 125.4 ms) | **29.0x faster** (`70.12 ms` avg ONNX lookup) at `$0.00` upstream cost |
+| **Steady-state upstream cost (15 normal + 10 paraphrases)** | $0.001055 | **$0.000639** | **39.4% cost savings** (driven by 10/25 paraphrase workload mix) |
+| **Whole-workload upstream cost (all 35 streams incl. 10 kills)** | $0.001247 | **$0.001663** | **+33.4%** because gateway pays to finish all 10 killed streams (`$0.001024` vs `$0.000192`) |
+| **Budget contention: 20 concurrent requests (limit $0.000250)** | 20/20 ok · spent $0.000562 (**+124.8% overrun**) | **2/20 ok (18 x 402)** · spent $0.000056 (22.4% util, **$0.000000 overrun**) | `BEGIN IMMEDIATE` eliminates double-spend; conservative worst-case reservations limit simultaneous admission |
+| **Budget contention: 5 concurrent probes (limit $0.000160)** | 5/5 ok · overrun $0.000007 | **0/5 ok (5 x 402)** · overrun **$0.000000** | Worst-case reservation (`$0.000165`) exceeds `$0.000160` limit -> all 5 rejected pre-dispatch |
 | **Overall streaming completion (35 streams)** | 25/35 (71.4%) | **35/35 (100.0%)** | Zero truncated client streams |
-| **Overall streaming TTFT p50 / p95** | 646.6 ms / 2663.4 ms | 604.0 ms / 1112.7 ms | Live upstream tail variance dominates p95 |
+| **Normal-15 TTFT p50 / p95 (cache-miss live inference)** | 813.4 ms / 3996.5 ms | 725.6 ms / 1239.0 ms | Sequential single run (`n=15`); baseline `norm-01` had a `6,750.3 ms` cold start |
+| **Overall-35 TTFT p50 / p95 (incl. 10 cache hits on gateway)** | 646.6 ms / 2663.4 ms | 604.0 ms / 1112.7 ms | Noisy (`n=35`, sequential, cold-start outlier + 10 cache hits on gateway) |
 
 ### Reproducing the Live Benchmark
 
 ```bash
 uv run python bench/gen_dataset.py           # regenerates bench/dataset/workload.json (seed=20261209)
 HF_TOKEN=hf_... uv run python bench/run_live_bench.py
-uv run python bench/render_readme.py         # rewrites this README from bench/results/results.json
+uv run python bench/render_readme.py         # rewrites README.md and syncs ui/data/* + ui/architecture.svg
 ```
 
 ### Reading the Results Honestly
 
-- **Mid-stream kill cost is higher on the gateway than on the baseline ($0.001024 vs $0.000192):** the baseline dies after 6–7 chunks and stops paying, whereas the resilient gateway pays for the partial primary call plus the fallback continuation call that actually completes the user's answer.
-- **Independent kill trials:** before each of the 10 mid-stream kill probes, `bench/run_live_bench.py` resets the primary circuit breaker (`DELETE /admin/faults`) so all 10 trials exercise the live primary-kill -> continuation-failover path rather than short-circuiting trials 4–10 via an already-open breaker. Circuit-breaker trip/half-open/backoff behavior is verified deterministically in `tests/unit/test_circuit_breaker.py`.
-- **Semantic cache latency vs. host CPU load:** `BAAI/bge-small-en-v1.5` (12-layer transformer ONNX, 384-dim) runs locally in ~5–17 ms on an idle Apple Silicon CPU and ~20–55 ms under concurrent host load. A smaller Model2Vec embedder (`minishlab/potion-base-8M`) ran in `0.06 ms` during profiling but scored only `0.77–0.91` on the same 10 paraphrases (failing the `>= 0.92` threshold); `bge-small-en-v1.5` was chosen for 10/10 recall without lowering the threshold.
+- **Survival definition & real seam defects:** "Survival" means the client received `HTTP 200`, a terminal `finish_reason` (`3 stop`, `7 length` under the benchmark's `max_tokens=140`), and `data: [DONE]` over the same SSE connection. Inspecting `bench/results/live_traces.jsonl` reveals real cross-model splice defects on several trials: `kill-01` (`"1. **Set Up areplication slave**"` — missing space), `kill-02` (`"sudden pp99 latency"` — duplicated `p` because `strip_prefix_overlap` requires `k > 3`), `kill-04` (`"cache stampedein"`), `kill-08` (`"lease timeoutsstill"`), and `kill-10` (`"canary rolloutinvolves"`).
+- **Failure injection vs. real TCP abort:** In the live HF Router run, the gateway injects kills by closing the upstream HTTP response after 6–7 real chunks (`providers.py:278`, reason `injected_mid_stream_kill_after_6_chunks`). Real raw-TCP `writer.transport.abort()` mid-stream drops are tested offline in `tests/integration/test_tcp_chaos.py`. Also note `n=10` in a single run gives a one-sided 95% Clopper-Pearson lower bound of ~74% (~69% two-sided), and the baseline is a single-shot proxy (not a retry-from-scratch client). Live results were recorded on the baseline commit (`e90d3a2`) prior to the post-review P0 breaker/disconnect fixes.
+- **Why whole-workload cost is higher (+33.4%) while steady-state cost is lower (-39.4%):** On the 10 killed streams, the baseline dies after 6–7 chunks (`$0.000192`) while the gateway pays for the partial primary stream plus the fallback continuation (`$0.001024`). Meanwhile, the `39.4%` steady-state savings reflects the 10-of-25 paraphrase workload mix (`$0.001055 -> $0.000639`, `-$0.000416`; baseline paraphrase phase alone cost `$0.000397`, and the cache's internal `estimated_saved_usd` sums original cached query costs at `$0.000434`).
+- **Circuit breaker was not tripped during the live benchmark:** Before each of the 10 mid-stream kill probes, `bench/run_live_bench.py` resets the primary circuit breaker (`DELETE /admin/faults`) so all 10 trials exercise the live primary-kill -> continuation-failover path (`state_transitions: 0` across all 4 providers in `results.json`; `secondary` and `fast_tier` had `0` live requests). Circuit-breaker `CLOSED -> OPEN -> HALF_OPEN -> CLOSED` transitions, exponential backoff, and side-effect-free `ordered_candidates()` routing are verified deterministically in `tests/unit/test_circuit_breaker.py`.
+- **Measured ONNX cache latency vs. idle microbenchmarks:** In the live benchmark, `BAAI/bge-small-en-v1.5` (12-layer 384-dim ONNX) averaged `70.12 ms` lookup and `87.4 ms` end-to-end SSE delivery (p50 `85.4 ms`, p95 `125.4 ms`), and every cacheable miss also pays the ~40–70 ms embedding cost. A smaller Model2Vec embedder (`minishlab/potion-base-8M`) ran in `0.06 ms` during offline profiling but scored only `0.77–0.91` on the same 10 paraphrases (failing `>= 0.92`).
 
 ## Engineering Trade-offs
 
-- **Continuation quality across distinct models:** resuming an interrupted `Qwen2.5-72B-Instruct` stream on `Llama-3.3-70B-Instruct` keeps the HTTP 200 SSE connection alive and produces coherent answers, but cross-model continuation is not byte-identical to an uninterrupted primary stream and can occasionally show a missing space at a sub-word token cut boundary. `strip_prefix_overlap()` removes full-prefix and tail-suffix echoes (up to 96 characters) at the cost of buffering ~40 characters from the fallback before flushing.
-- **Conservative worst-case budget reservations:** `prepare_request()` reserves `max_provider_cost(prompt_tokens, max_tokens) * 1.15` across all candidate providers so a mid-stream failover to a pricier fallback (`DeepSeek-V3` at `$1.10/1M` output) can never breach `limit_usd`. The trade-off is visible in the 20-concurrent contention test: only requests whose worst-case reservation fits within the remaining budget are admitted simultaneously (`$0.00` overrun), leaving unspent headroom until in-flight reservations finalize.
-- **Semantic cache threshold and domain acronyms:** cosine `>= 0.92` on `BAAI/bge-small-en-v1.5` prevents false-positive collisions between distinct topics, but unexpanded acronyms (e.g., `"MVCC"` vs `"Multi-Version Concurrency Control"`, which measured `0.8376` during dataset validation) will miss and fall through to live inference. Caching is disabled for `temperature > 0.3` and partitioned by `sha256(system_messages)`.
-- **SQLite WAL vs. multi-replica deployments:** `BEGIN IMMEDIATE` serializes budget reservations cleanly on a single node with zero external infrastructure, but N horizontally scaled gateway replicas sharing no database would each enforce the limit independently. Moving `AtomicBudgetStore` to PostgreSQL `SELECT ... FOR UPDATE` (via `DATABASE_URL`) is the required step for multi-replica deployments.
-- **Circuit breaker fail-open:** when every provider breaker is simultaneously `OPEN`, `ProviderRouter.ordered_candidates()` routes to the provider with the shortest remaining cooldown rather than permanently refusing traffic.
+- **Cross-model continuation & overlap window:** Resuming an interrupted `Qwen2.5-72B-Instruct` stream on `Llama-3.3-70B-Instruct` keeps the HTTP 200 SSE connection alive, but cross-model continuation is not byte-identical. `strip_prefix_overlap()` buffers 40 characters from the fallback before flushing and strips overlaps of `4..96` characters; because the flush threshold is 40 characters, full-prefix echo matching only catches prefixes up to ~40 characters (covering 9 of the 10 early kills at 13–37 chars, while `kill-07` had a 51-char prefix), and 1–3 character seam overlaps (`"pp99"`) or missing boundary spaces (`"areplication"`) can pass through. The continuation directive is appended as a `user` message (billed as input tokens) rather than provider-specific assistant prefill.
+- **Conservative worst-case budget reservations & hard-cap accounting:** `prepare_request()` reserves `max_provider_cost(prompt_tokens, max_tokens) * 1.15` across candidate providers. In the 20-concurrent wave (`$0.000250` cap), this admits only `2/20` simultaneous requests (`$0.000056` spent = `22.4%` utilization) and rejects 18 with `HTTP 402` (a production multi-tenant gateway should distinguish reservation contention with `HTTP 429 + Retry-After` from true exhausted spend `HTTP 402`). Note also that `finalize()` caps committed `actual_usd` at `limit_usd - spent_usd`, so `overrun_usd` is guaranteed `0.0` in the ledger; for prompt-heavy multi-failover retries that re-bill input tokens across attempts, a production billing system must record uncapped actual upstream spend alongside a separate reconciliation-debt column.
+- **Semantic cache precision & isolation scope:** Cosine `>= 0.92` on `BAAI/bge-small-en-v1.5` hit `10/10` paraphrases, while unexpanded domain acronyms (`"MVCC"` vs `"Multi-Version Concurrency Control"`, `0.8376`) miss cleanly. Precision against adversarial hard negatives (e.g., `"enable"` vs `"disable"`, `"2 sentences"` vs `"5 sentences"`) has not been benchmarked. Cache lookup is partitioned by `sha256(system_messages)` only (not `user_id`, `model`, or `max_tokens`), is enabled by default at `temperature <= 0.3` (gateway default `0.2`), and is disabled on `X-Cache-Bypass: true`.
+- **SQLite WAL single-node design:** `BEGIN IMMEDIATE` serializes budget reservations cleanly on a single node with zero external infrastructure. For multi-replica horizontal deployments, `AtomicBudgetStore` must move to PostgreSQL (`SELECT ... FOR UPDATE` on a shared ledger with integer micro-USD columns and a reservation lease TTL sweeper) and `SemanticCache` must move to a shared vector store (e.g., Redis/pgvector) with single-flight miss coalescing.
+- **Circuit breaker fail-open:** When every provider breaker is simultaneously `OPEN`, `ProviderRouter.ordered_candidates()` returns the soonest-recovering provider so traffic can probe recovery rather than blackholing indefinitely (at the cost of potential thundering-herd probes under full-fleet outage unless gated to a single in-flight probe).
 
 ## Limitations and What Was Not Verified
 
-- `Dockerfile` and `docker-compose.yml` are unbuilt and untested (Docker is not installed on the build host).
-- The live benchmark is a single 40-request + 20-concurrent run against Hugging Face Router; upstream tail latency (`ttft_p95`) reflects real live internet and provider queue variance rather than controlled single-machine load.
-- PostgreSQL `DATABASE_URL` deployment was not run locally; all unit, integration, and live tests exercised the SQLite WAL backend.
-- `doc/architecture.excalidraw` was generated via `doc/make_architecture.py` and visually inspected after rendering to `doc/architecture.svg`; it was not opened in the interactive Excalidraw web editor.
+- **SQLite-only persistence (no PostgreSQL driver implemented):** `GatewayConfig.database_url` reads `DATABASE_URL`, but `AtomicBudgetStore` currently implements only SQLite WAL; PostgreSQL `SELECT ... FOR UPDATE` is a design note, not an implemented backend.
+- **No tenant isolation or auth:** `X-User-Id` is self-asserted, `PUT /v1/budgets/{user_id}` has no authentication, and the semantic cache namespace does not include `user_id`, `requested_model`, or `max_tokens` (so cross-user paraphrase hits are possible in shared deployments).
+- **Subset of OpenAI API surface:** `ChatCompletionRequest` omits `tools`, `response_format`, `stop`, and `seed` (extra fields are ignored by Pydantic rather than rejected with `400`), and JSON/code-fence mid-stream splice validation is not implemented.
+- **No crash-recovery lease sweeper or async threadpool offload:** Orphaned `reserved` rows after `SIGKILL` require manual reset; synchronous ONNX embedding (~70 ms) and SQLite writes currently execute on the FastAPI event loop, and `SemanticCache.store()` performs an `O(N)` `np.vstack` rebuild under a lock without single-flight deduplication.
+- **Unbuilt Docker artifacts & single live run:** `Dockerfile` and `docker-compose.yml` are unbuilt/untested (Docker is not installed on the build host). The live benchmark is a single sequential run (`n=40` + 20-concurrent wave); upstream tail latency (`ttft_p95`) reflects live internet and HF Router queue variance.
 
 ## Repository Layout
 
@@ -120,12 +133,15 @@ uv run python bench/render_readme.py         # rewrites this README from bench/r
 src/llm_gateway/             app, config, circuit_breaker, providers, streaming, budget,
                              semantic_cache, metrics, server
 src/llm_gateway/baseline/    naive single-provider baseline proxy
-tests/unit/                  circuit breaker, atomic budget contention, semantic cache, overlap tests
-tests/integration/           real raw-TCP local chaos server (writer.transport.abort() mid-stream)
+tests/unit/                  circuit breaker (incl. half-open probe leak regression), atomic budget,
+                             semantic cache, overlap tests
+tests/integration/           real raw-TCP local chaos server (writer.transport.abort() mid-stream,
+                             client disconnect partial-token billing)
 bench/                       gen_dataset.py, run_live_bench.py, render_readme.py, dataset/, results/
-ui/                          static FastAPI dashboard (index.html, styles.css, app.js, data/)
-doc/                         system_design.md, api.md, architecture.excalidraw, architecture.svg,
-                             make_architecture.py, excal.py
+ui/                          CloudFront-ready static dashboard (index.html, styles.css, app.js,
+                             architecture.svg, data/results.json, data/traces.json)
+doc/                         system_design.md, api.md, fable52_review.md, architecture.excalidraw,
+                             architecture.svg, make_architecture.py, excal.py
 Dockerfile  docker-compose.yml  pyproject.toml  .github/workflows/ci.yml
 ```
 

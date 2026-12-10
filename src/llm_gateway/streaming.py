@@ -244,7 +244,7 @@ class ResilientGatewayOrchestrator:
             prompt_preview=prompt_preview[:140],
         )
 
-        # 1. Semantic cache lookup ($0 upstream cost, <15ms latency).
+        # 1. Semantic cache lookup ($0 upstream cost; local ONNX cosine >= 0.92).
         cache_res = None
         if self._can_use_cache(temperature, bypass_cache):
             cache_res = self.semantic_cache.lookup(messages)
@@ -282,7 +282,7 @@ class ResilientGatewayOrchestrator:
         t_start = time.perf_counter()
         created = int(time.time())
 
-        # Fast path: semantic cache hit served as SSE in <15ms at $0 cost.
+        # Fast path: semantic cache hit served as SSE at $0 upstream cost.
         if trace.cache_hit and cache_res is not None and cache_res.entry is not None:
             entry = cache_res.entry
             yield format_sse_chunk(
@@ -349,6 +349,10 @@ class ResilientGatewayOrchestrator:
         active_model_id = requested_model
         completed_cleanly = False
         reservation_settled = False
+        active_attempt_spec: ProviderSpec | None = None
+        active_attempt_prompt_tokens = 0
+        active_attempt_emitted_text = ""
+        active_attempt_settled = True
 
         try:
             for attempt in range(self.config.max_failover_attempts):
@@ -357,7 +361,18 @@ class ResilientGatewayOrchestrator:
                 )
                 if not candidates:
                     break
-                spec = candidates[0]
+                # Acquire a dispatch slot (claiming the single HALF_OPEN probe only for
+                # the provider actually dispatched); fall back to fail-open soonest candidate
+                # if every remaining breaker is OPEN or already probing.
+                spec: ProviderSpec | None = None
+                acquired_slot = False
+                for cand in candidates:
+                    if self.router.breakers[cand.name].allow_request():
+                        spec = cand
+                        acquired_slot = True
+                        break
+                if spec is None:
+                    spec = candidates[0]
                 tried.add(spec.name)
                 trace.providers_tried.append(spec.name)
                 trace.models_tried.append(spec.model_id)
@@ -380,6 +395,12 @@ class ResilientGatewayOrchestrator:
                 overlap_buffer = ""
                 overlap_flushed = not is_continuation
 
+                active_attempt_spec = spec
+                active_attempt_prompt_tokens = attempt_prompt_tokens
+                active_attempt_emitted_text = ""
+                active_attempt_settled = False
+                outcome_recorded = False
+
                 try:
                     async for delta in self.provider_client.stream_chat(
                         spec,
@@ -390,6 +411,7 @@ class ResilientGatewayOrchestrator:
                     ):
                         if delta.prompt_tokens is not None:
                             attempt_prompt_tokens = delta.prompt_tokens
+                            active_attempt_prompt_tokens = attempt_prompt_tokens
                         if delta.completion_tokens is not None:
                             attempt_completion_tokens = delta.completion_tokens
 
@@ -429,6 +451,7 @@ class ResilientGatewayOrchestrator:
                                 )
 
                             accumulated_text += text_piece
+                            active_attempt_emitted_text += text_piece
                             trace.chunks_emitted += 1
                             yield format_sse_chunk(
                                 completion_id=trace.request_id,
@@ -454,6 +477,7 @@ class ResilientGatewayOrchestrator:
                                     ev.fallback_model = spec.model_id
                                     ev.recovery_ms = round(attempt_first_tok_ms, 2)
                             accumulated_text += text_piece
+                            active_attempt_emitted_text += text_piece
                             trace.chunks_emitted += 1
                             yield format_sse_chunk(
                                 completion_id=trace.request_id,
@@ -463,14 +487,16 @@ class ResilientGatewayOrchestrator:
                             )
 
                     if attempt_completion_tokens == 0:
-                        attempt_completion_tokens = estimate_tokens(accumulated_text)
+                        attempt_completion_tokens = estimate_tokens(active_attempt_emitted_text)
                     total_prompt_tokens += attempt_prompt_tokens
                     total_completion_tokens += attempt_completion_tokens
                     total_cost_usd += spec.cost_usd(
                         attempt_prompt_tokens, attempt_completion_tokens
                     )
+                    active_attempt_settled = True
 
                     self.router.breakers[spec.name].record_success(ttft_ms=attempt_first_tok_ms)
+                    outcome_recorded = True
                     trace.final_provider = spec.name
                     trace.final_model = spec.model_id
                     if is_continuation:
@@ -484,14 +510,16 @@ class ResilientGatewayOrchestrator:
 
                 except MidStreamAbortError as exc:
                     last_error = exc.reason
-                    partial_out = max(1, estimate_tokens(accumulated_text))
+                    partial_out = max(1, estimate_tokens(active_attempt_emitted_text))
                     total_prompt_tokens += attempt_prompt_tokens
                     total_completion_tokens += partial_out
                     total_cost_usd += spec.cost_usd(attempt_prompt_tokens, partial_out)
+                    active_attempt_settled = True
 
                     self.router.breakers[spec.name].record_failure(
                         exc.reason, mid_stream=True
                     )
+                    outcome_recorded = True
                     self.metrics.inc(
                         "gateway_mid_stream_kills_total", provider=spec.name
                     )
@@ -511,9 +539,11 @@ class ResilientGatewayOrchestrator:
 
                 except ProviderError as exc:
                     last_error = exc.reason
+                    active_attempt_settled = True
                     self.router.breakers[spec.name].record_failure(
                         exc.reason, mid_stream=False
                     )
+                    outcome_recorded = True
                     self.metrics.inc(
                         "gateway_provider_errors_total", provider=spec.name
                     )
@@ -530,6 +560,10 @@ class ResilientGatewayOrchestrator:
                         )
                     )
                     continue
+
+                finally:
+                    if acquired_slot and not outcome_recorded:
+                        self.router.breakers[spec.name].release_probe()
 
             if completed_cleanly:
                 trace.status = "completed"
@@ -603,6 +637,22 @@ class ResilientGatewayOrchestrator:
                 yield f"data: {json.dumps(err_frame)}\n\n"
                 yield "data: [DONE]\n\n"
         finally:
+            if (
+                not active_attempt_settled
+                and active_attempt_spec is not None
+                and active_attempt_emitted_text
+            ):
+                # Account for partial tokens already streamed before a client disconnect.
+                partial_out = max(1, estimate_tokens(active_attempt_emitted_text))
+                total_prompt_tokens += active_attempt_prompt_tokens
+                total_completion_tokens += partial_out
+                total_cost_usd += active_attempt_spec.cost_usd(
+                    active_attempt_prompt_tokens, partial_out
+                )
+                trace.prompt_tokens = total_prompt_tokens
+                trace.completion_tokens = total_completion_tokens
+                trace.cost_usd = total_cost_usd
+                active_attempt_settled = True
             if reservation is not None and not reservation_settled:
                 if accumulated_text:
                     self.budget_store.finalize(
