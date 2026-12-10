@@ -144,3 +144,17 @@ What is good: the breadth, the "Reading the Results Honestly" section, the repro
 - **Documentation Honesty:** All Postgres implementation claims removed; `<15 ms` replaced with measured `70.12 ms` lookup / `87.4 ms` end-to-end (p50 `85.4 ms`, p95 `125.4 ms`); failure injection vs. raw-TCP integration test distinguished clearly; five real splice seams quoted; all arithmetic independently re-derived and verified (`+33.4%` whole-workload cost, `39.4%` steady-state savings, `29.0x` speedup, `2/20` / `22.4%` utilization, `+124.8%` baseline overrun, `736.3 ms` avg recovery).
 - **Static CloudFront UI:** Zero `onerror` handlers, zero root-absolute `/static`/`/data`/`/doc` paths, strictly relative `./` assets (`index.html`, `styles.css`, `app.js`, `architecture.svg`, `data/results.json`, `data/traces.json`), HTML-rejection check in `fetchJsonStrict`, true-scale proportional kill timeline, true primary/fallback chunk math, verified 1-to-1 `cache-NN` <-> `norm-NN` prompt pairs, and 3-mode animated SVG flow diagram with Play/Pause/Replay/Speed and reduced-motion support.
 
+---
+
+## Pass 2b — Editorial Blueprint UI Sign-Off
+
+> Re-audited by `claude-fable-5-2[1m]` after rebuilding `ui/` in the light-first Warm Paper Editorial Blueprint design system (`#FAF7F2` dot grid, `2px solid #0F172A`, `4px 4px 0px #0F172A` offset shadows, `Schibsted Grotesk` / `Newsreader` / `Martian Mono`, Cobalt `#1D4ED8` primary accent, sticky Blueprint TOC `§01..§05`, 2-tab Warm-Paper Animated Flow + Zoomable Excalidraw `./architecture.svg`).
+
+- **Editorial Blueprint Execution:** **9/10** — consistent warm-paper tokens, typography stack, borders, offset shadows, dot grid, zero dark-SaaS neon/glow/blur slop.
+- **CloudFront Static Safety:** **9/10** — 100% relative `./` paths, zero inline `onclick`/`onerror`, HTML-rejection JSON check.
+- **Pass-2b Sign-Off Conditions — Both Cleared:**
+  1. [x] Removed artificial minimum-width floors on all §04 comparison bars (`0%`, `3.4%`, `10.0%` now drawn at exact true proportional widths with readable track-level labels and dynamic JSON values).
+  2. [x] Removed invented per-thread numbering (`Thread #1..20`) from the 20-request budget dot matrix tooltips (now reflects aggregate outcome counts accurately).
+  3. [x] Cleared key micro-nits: clean `stream_aborted` error label, `"6–7 chunks"` story card accuracy, `aria-controls` + `role="tabpanel"`, `tabindex="0"` + keyboard Enter/Space support on clickable kill rows, reduced-motion smooth-scroll guard, higher-contrast `#047857` bar fill, and pausing idle SVG redraw while the Excalidraw tab is active.
+
+

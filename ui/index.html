@@ -1,402 +1,492 @@
-<!doctype html>
-<html lang="en">
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
 <head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <meta name="description" content="Resilient LLM Gateway interactive dashboard: mid-stream provider kill failover, ONNX semantic caching, atomic SQLite WAL budgets, and live Hugging Face Router benchmark traces." />
-  <title>Resilient LLM Gateway — Live Failover &amp; Benchmark Explorer</title>
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230f172a'/%3E%3Cpath d='M6 16h6l3-7 4 14 3-7h4' fill='none' stroke='%2338bdf8' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E" />
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="Resilient LLM Gateway blueprint: mid-stream SSE provider failover, sliding-window circuit breakers, atomic SQLite WAL budgets, and ONNX semantic caching evaluated live on Hugging Face Router." />
+  <title>Resilient LLM Gateway — Mid-Stream Failover, Atomic Budgets &amp; Semantic Cache</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23FAF7F2' stroke='%230F172A' stroke-width='3'/%3E%3Cpath d='M5 17h6l3-8 4 14 3-6h6' fill='none' stroke='%231D4ED8' stroke-width='3' stroke-linecap='square' stroke-linejoin='miter'/%3E%3C/svg%3E" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Martian+Mono:wght@400;500;600;700&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,600;1,6..72,400&family=Schibsted+Grotesk:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="./styles.css" />
 </head>
 <body>
   <header class="topbar">
-    <div class="topbar-inner">
-      <div class="brand">
-        <div class="brand-mark" aria-hidden="true">
-          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M3 12h4l3-7 4 14 3-7h4" />
-          </svg>
-        </div>
-        <div class="title-block">
-          <h1>Resilient LLM Gateway</h1>
-          <p class="subtitle">Mid-stream SSE failover · Sliding-window breakers · Atomic SQLite WAL budgets · ONNX semantic cache</p>
-        </div>
-      </div>
-      <div class="topbar-actions">
-        <span id="run-badge" class="badge">Loading benchmark run...</span>
-        <button id="theme-toggle" class="btn btn-icon" type="button" aria-label="Toggle light or dark theme" aria-pressed="false">
-          <span id="theme-label">Dark mode</span>
-        </button>
+    <div class="container topbar-inner">
+      <a class="brand" href="#">
+        <span class="brand-badge">LLM-GW</span>
+        <span>Resilient LLM Gateway</span>
+      </a>
+      <div class="nav-links">
+        <a class="btn btn-cobalt" href="#architecture">Watch Mid-Stream Failover</a>
+        <a class="btn btn-secondary" href="https://github.com/ritwikareddykancharla/llm-gateway-resilient" target="_blank" rel="noopener">GitHub Repo</a>
+        <button type="button" class="btn btn-secondary" id="theme-toggle" aria-pressed="false">Dark Mode</button>
       </div>
     </div>
   </header>
 
+  <nav class="sticky-toc" aria-label="Blueprint sections">
+    <div class="container sticky-toc-inner">
+      <span class="toc-label">Blueprint</span>
+      <a class="toc-chip" href="#problem">§01 Problem</a>
+      <a class="toc-chip" href="#architecture">§02 Animated Flow &amp; Architecture</a>
+      <a class="toc-chip" href="#workbench">§03 Trace Explorer Workbench</a>
+      <a class="toc-chip" href="#benchmark">§04 Live Benchmark</a>
+      <a class="toc-chip" href="#tradeoffs">§05 Engineering Trade-Offs</a>
+    </div>
+  </nav>
+
   <main class="container">
     <div id="error-banner" class="error-banner hidden" role="alert">
       <div>
-        <strong>Unable to load benchmark data.</strong>
+        <strong>Unable to load benchmark data:</strong>
         <span id="error-message"></span>
       </div>
-      <button id="retry-load" class="btn" type="button">Retry</button>
+      <button type="button" id="retry-load" class="btn">Retry</button>
     </div>
 
-    <!-- 20-Second Executive Brief -->
-    <section class="hero-card" aria-labelledby="hero-heading">
-      <div class="hero-top">
-        <span class="eyebrow">20-SECOND EXECUTIVE BRIEF</span>
-        <div id="provenance-pills" class="provenance-pills"></div>
+    <!-- HERO -->
+    <section class="hero">
+      <div class="hero-top-row">
+        <span class="eyebrow">AI Infrastructure Blueprint · FastAPI + SQLite WAL + ONNX</span>
+        <span class="runtime-pill" id="runtime-pill"><span class="pulse-dot"></span> Loading live benchmark run...</span>
       </div>
-      <h2 id="hero-heading" class="hero-headline">
-        Survives upstream LLM disconnects mid-stream over the <em>same HTTP 200 SSE connection</em> — with zero budget overrun under 20-thread contention and 29.0x faster semantic cache hits.
-      </h2>
-      <p id="hero-sub" class="hero-sub">
-        All metrics below load directly from <code>./data/results.json</code> and <code>./data/traces.json</code> recorded against live Hugging Face Router models (<code>Qwen2.5-72B</code> &rarr; <code>Llama-3.3-70B</code>). Mid-stream kills are injected after 6–7 real tokens; raw-TCP socket aborts (<code>transport.abort()</code>) are verified in offline integration tests.
+      <h1>Resilient Multi-Provider LLM Gateway</h1>
+      <p class="hero-sub">
+        Most LLM proxies treat token streaming like a reliable RPC—when an upstream provider dies mid-response, the client gets a truncated stream, concurrent bursts race past spend caps, and paraphrased queries pay full inference latency.
       </p>
 
-      <!-- Animated KPI Count-Up Cards -->
-      <div class="kpi-grid" id="kpi-grid" aria-label="Headline live metrics"></div>
-    </section>
+      <!-- Deadpan Senior-SWE Brief -->
+      <div class="deadpan-brief card">
+        <p class="deadpan-lead">
+          Built an OpenAI-compatible FastAPI gateway (zero agent framework) around mid-stream SSE survival, sliding-window circuit breakers, atomic SQLite WAL budgets, and local ONNX semantic caching:
+        </p>
+        <ul class="deadpan-list">
+          <li><strong>Mid-stream SSE continuation failover:</strong> Detects TCP resets, premature EOFs (missing <code>[DONE]</code>), inter-token timeouts, and mid-stream disconnects after tokens have flushed; preserves <code>already_generated_prefix</code>, continues on <code>Llama-3.3-70B</code> over the <strong>same HTTP 200 SSE connection</strong>, and trims prefix echo overlap.</li>
+          <li><strong>Sliding-window circuit breakers &amp; side-effect-free routing:</strong> Tracks per-provider rolling error windows (<code>CLOSED / OPEN / HALF_OPEN</code>) with exponential cooldown backoff, dispatch-only single-probe acquisition (released on cancellation), and EWMA TTFT telemetry.</li>
+          <li><strong>Atomic two-phase budget ledger (SQLite WAL):</strong> Serializes pre-call worst-case reservations via <code>BEGIN IMMEDIATE</code> write locks, fails fast with <code>HTTP 402</code> before dispatch, and settles partial tokens on abrupt client disconnects in <code>finally</code>.</li>
+          <li><strong>Local ONNX dense semantic cache:</strong> Embeds queries locally with <code>BAAI/bge-small-en-v1.5</code> (384-dim, cosine &ge; 0.92), partitioned by <code>sha256(system_messages)</code> and persisted in SQLite.</li>
+        </ul>
+        <p class="deadpan-subhead">Measured live across 40 workload requests + 20-thread contention on Hugging Face Router (naive single-provider proxy vs. resilient gateway):</p>
+        <ul class="deadpan-metrics" id="brief-metrics">
+          <li>Loading live measurements from <code>./data/results.json</code>...</li>
+        </ul>
+      </div>
 
-    <!-- Bespoke Interactive Animated SVG Flow Diagram -->
-    <section class="card flow-card" aria-labelledby="flow-heading">
-      <div class="card-head flow-head">
-        <div>
-          <span class="eyebrow">INTERACTIVE LIVE-METRIC STATE FLOW</span>
-          <h2 id="flow-heading">Watch What Happens When a Provider Dies Mid-Stream</h2>
-          <p class="section-desc" id="flow-mode-desc">
-            Live animation parameterized by real recorded telemetry from <code>./data/results.json</code> &amp; <code>./data/traces.json</code>. Switch modes or pause to inspect each resilience invariant.
+      <div class="hero-actions">
+        <a class="btn btn-cobalt" href="#architecture">Watch Mid-Stream Kill Flow</a>
+        <a class="btn btn-slate" href="#benchmark">Inspect Live Benchmark</a>
+        <a class="btn btn-secondary" href="#workbench">Explore Recorded Traces</a>
+      </div>
+
+      <!-- 4-Column KPI Strip -->
+      <div class="kpi-strip" id="kpi-strip" aria-label="Headline live metrics"></div>
+
+      <!-- Dark Ink Pipeline Bar -->
+      <div class="pipeline-bar">
+        <div class="pipe-step"><span class="pipe-num">01</span>Client SSE Request</div>
+        <span class="pipe-arrow">&rarr;</span>
+        <div class="pipe-step"><span class="pipe-num">02</span>ONNX Cache (cos &ge; 0.92)</div>
+        <span class="pipe-arrow">&rarr;</span>
+        <div class="pipe-step"><span class="pipe-num">03</span>SQLite BEGIN IMMEDIATE Reserve</div>
+        <span class="pipe-arrow">&rarr;</span>
+        <div class="pipe-step"><span class="pipe-num">04</span>Circuit Breaker Router</div>
+        <span class="pipe-arrow">&rarr;</span>
+        <div class="pipe-step"><span class="pipe-num">05</span>Mid-Stream Prefix Recovery</div>
+      </div>
+
+      <!-- 2-Column Without vs. With Story Grid -->
+      <div class="story-grid">
+        <div class="card story-card-fail">
+          <span class="tag tag-fail">Without Resilient LLM Gateway</span>
+          <h3 class="story-card-title">A single-provider proxy truncates streams and leaks budget under load</h3>
+          <p class="story-card-body">
+            When <span class="mono" style="font-size:0.77rem;">Qwen/Qwen2.5-72B</span> drops after 6–7 chunks, HTTP 200 headers are already on the wire—so a naive proxy aborts the stream with no <span class="mono" style="font-size:0.77rem;">[DONE]</span> (<span class="mono" style="font-size:0.77rem;">0/10</span> survival). Under a 20-thread burst against a <span class="mono" style="font-size:0.77rem;">$0.000250</span> cap, check-then-act admits all 20 requests and overspends by <span class="mono" style="font-size:0.77rem;">+124.8%</span>, while every paraphrased query pays <span class="mono" style="font-size:0.77rem;">2,534.8 ms</span> of live inference.
           </p>
         </div>
-        <div class="flow-controls">
-          <div class="mode-switcher" id="flow-modes" role="group" aria-label="Animation scenario">
-            <button type="button" class="mode-btn active" data-mode="kill" aria-pressed="true">Mid-Stream Kill &amp; Failover</button>
-            <button type="button" class="mode-btn" data-mode="cache" aria-pressed="false">Semantic Cache Hit (29.0x)</button>
-            <button type="button" class="mode-btn" data-mode="budget" aria-pressed="false">20-Thread Budget &rarr; 402</button>
-          </div>
-          <div class="playback-controls">
-            <button type="button" id="flow-play-pause" class="btn btn-primary" aria-pressed="true">Pause</button>
-            <button type="button" id="flow-replay" class="btn">Replay</button>
-            <button type="button" id="flow-speed" class="btn" aria-label="Toggle playback speed">1.0x</button>
-          </div>
+        <div class="card story-card-pass">
+          <span class="tag tag-pass">With Resilient LLM Gateway</span>
+          <h3 class="story-card-title">Seamless mid-stream failover, serialized reservations, and 29.0x cache hits</h3>
+          <p class="story-card-body">
+            The orchestrator freezes the emitted prefix, sends continuation context to <span class="mono" style="font-size:0.77rem;">Llama-3.3-70B</span>, trims overlap, and finishes on the exact same HTTP 200 SSE stream (<span class="mono" style="font-size:0.77rem;">10/10</span> survived). <span class="mono" style="font-size:0.77rem;">BEGIN IMMEDIATE</span> locks hold overrun at <span class="mono" style="font-size:0.77rem;">$0.000000</span>, and local ONNX embeddings serve all 10 paraphrases in <span class="mono" style="font-size:0.77rem;">87.4 ms</span> avg at <span class="mono" style="font-size:0.77rem;">$0.00</span> upstream cost.
+          </p>
         </div>
-      </div>
-
-      <div class="flow-stage-bar">
-        <span class="stage-dot" id="flow-stage-dot"></span>
-        <span id="flow-stage-text" class="stage-text">Initializing animation...</span>
-        <span id="flow-trial-pill" class="stage-pill"></span>
-      </div>
-
-      <div class="svg-stage">
-        <svg id="flow-svg" viewBox="0 0 980 430" role="img" aria-label="Interactive animated data flow showing OpenAI client, Resilient LLM Gateway, ONNX Semantic Cache, SQLite WAL Budget Ledger, Primary Qwen-72B, and Fallback Llama-3.3-70B">
-          <defs>
-            <linearGradient id="grad-gw" x1="0" y1="0" x2="1" y2="1">
-              <stop offset="0%" stop-color="#1e3a8a" stop-opacity="0.16" />
-              <stop offset="100%" stop-color="#0284c7" stop-opacity="0.06" />
-            </linearGradient>
-            <filter id="glow-blue" x="-40%" y="-40%" width="180%" height="180%">
-              <feGaussianBlur stdDeviation="3.5" result="blur" />
-              <feMerge>
-                <feMergeNode in="blur" />
-                <feMergeNode in="SourceGraphic" />
-              </feMerge>
-            </filter>
-            <filter id="glow-green" x="-40%" y="-40%" width="180%" height="180%">
-              <feGaussianBlur stdDeviation="3.5" result="blur" />
-              <feMerge>
-                <feMergeNode in="blur" />
-                <feMergeNode in="SourceGraphic" />
-              </feMerge>
-            </filter>
-            <filter id="glow-red" x="-40%" y="-40%" width="180%" height="180%">
-              <feGaussianBlur stdDeviation="4.5" result="blur" />
-              <feMerge>
-                <feMergeNode in="blur" />
-                <feMergeNode in="SourceGraphic" />
-              </feMerge>
-            </filter>
-            <marker id="arrow-muted" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-              <path d="M 0 1.5 L 9 5 L 0 8.5 z" class="svg-arrow" />
-            </marker>
-          </defs>
-
-          <!-- Background subtle grid -->
-          <rect x="0" y="0" width="980" height="430" rx="12" class="svg-bg" />
-
-          <!-- Connection Paths -->
-          <g class="svg-edges" fill="none">
-            <!-- Client <-> Gateway -->
-            <path id="path-client-gw" d="M 205 182 L 325 182" class="edge-line" marker-end="url(#arrow-muted)" />
-            <path id="path-gw-client" d="M 325 204 L 205 204" class="edge-line" marker-end="url(#arrow-muted)" />
-
-            <!-- Gateway -> Primary -->
-            <path id="path-gw-primary" d="M 605 155 C 655 155, 675 98, 725 98" class="edge-line" marker-end="url(#arrow-muted)" />
-            <path id="path-primary-gw" d="M 725 118 C 675 118, 655 174, 605 174" class="edge-line" marker-end="url(#arrow-muted)" />
-
-            <!-- Gateway -> Fallback 1 (Failover Recovery Arc) -->
-            <path id="path-gw-fallback" d="M 605 215 C 655 215, 675 268, 725 268" class="edge-line edge-dashed" marker-end="url(#arrow-muted)" />
-            <path id="path-fallback-gw" d="M 725 290 C 675 290, 655 234, 605 234" class="edge-line edge-dashed" marker-end="url(#arrow-muted)" />
-
-            <!-- Cache fast shortcut inside gateway -->
-            <path id="path-cache-return" d="M 465 130 C 405 130, 360 204, 205 204" class="edge-line edge-cache" />
-
-            <!-- Budget reject bounce -->
-            <path id="path-budget-reject" d="M 465 288 C 365 288, 285 245, 205 216" class="edge-line edge-reject" />
-          </g>
-
-          <!-- NODE: OpenAI Client + SSE Progress Bar -->
-          <g id="node-client" class="svg-node">
-            <rect x="24" y="96" width="181" height="196" rx="12" class="node-box" />
-            <text x="40" y="122" class="node-kicker">OPENAI CLIENT</text>
-            <text x="40" y="142" class="node-title">Single HTTP SSE</text>
-            <text id="client-status-badge" x="40" y="164" class="node-status-blue">STREAMING...</text>
-
-            <!-- Client SSE Progress Bar -->
-            <text x="40" y="194" class="micro-label">Resilient Gateway SSE</text>
-            <rect x="40" y="202" width="149" height="14" rx="7" class="bar-bg" />
-            <rect id="client-sse-fill" x="40" y="202" width="0" height="14" rx="7" class="bar-fill-blue" />
-            <text id="client-sse-pct" x="189" y="194" text-anchor="end" class="micro-mono">0%</text>
-            <text id="client-sse-note" x="40" y="232" class="micro-mono-muted">Waiting for request...</text>
-
-            <!-- Side-by-side Mini Baseline Indicator -->
-            <line x1="40" y1="246" x2="189" y2="246" class="node-divider" />
-            <text x="40" y="262" class="micro-label">Naive Baseline</text>
-            <rect id="baseline-mini-bg" x="40" y="268" width="149" height="16" rx="4" class="mini-base-neutral" />
-            <text id="baseline-mini-text" x="114.5" y="280" text-anchor="middle" class="mini-base-text">IDLE</text>
-          </g>
-
-          <!-- NODE: Resilient LLM Gateway Core -->
-          <g id="node-gateway" class="svg-node">
-            <rect x="325" y="56" width="280" height="278" rx="14" fill="url(#grad-gw)" class="node-box-gw" />
-            <text x="345" y="82" class="node-kicker">RESILIENT LLM GATEWAY</text>
-            <text id="gw-state-label" x="585" y="82" text-anchor="end" class="node-status-blue">READY</text>
-
-            <!-- Sub-module 1: Semantic Cache -->
-            <rect id="sub-cache" x="343" y="96" width="244" height="62" rx="9" class="sub-box" />
-            <text x="357" y="116" class="sub-title">ONNX Semantic Cache</text>
-            <text id="sub-cache-val" x="573" y="116" text-anchor="end" class="micro-mono">cos &ge; 0.92</text>
-            <text id="sub-cache-sub" x="357" y="136" class="micro-mono-muted">BAAI/bge-small-en-v1.5 (384-dim)</text>
-            <rect x="357" y="144" width="216" height="5" rx="2.5" class="bar-bg" />
-            <rect id="cache-sim-bar" x="357" y="144" width="0" height="5" rx="2.5" class="bar-fill-purple" />
-
-            <!-- Sub-module 2: SSE Orchestrator & Overlap Trimmer -->
-            <rect id="sub-orch" x="343" y="170" width="244" height="68" rx="9" class="sub-box" />
-            <text x="357" y="190" class="sub-title">SSE Failover Orchestrator</text>
-            <text id="sub-orch-val" x="573" y="190" text-anchor="end" class="micro-mono">CLOSED</text>
-            <text id="sub-orch-line1" x="357" y="210" class="micro-mono-muted">Prefix buffer: 0 chars</text>
-            <text id="sub-orch-line2" x="357" y="226" class="micro-mono-muted">Breaker + overlap trimmer standby</text>
-
-            <!-- Sub-module 3: SQLite WAL Atomic Budget -->
-            <rect id="sub-budget" x="343" y="250" width="244" height="68" rx="9" class="sub-box" />
-            <text x="357" y="270" class="sub-title">Atomic Budget (SQLite WAL)</text>
-            <text id="sub-budget-val" x="573" y="270" text-anchor="end" class="micro-mono">BEGIN IMMEDIATE</text>
-            <text id="sub-budget-line1" x="357" y="290" class="micro-mono-muted">Reserved: $0.000000</text>
-            <text id="sub-budget-line2" x="357" y="306" class="micro-mono-muted">Overrun: $0.000000 (hard cap)</text>
-          </g>
-
-          <!-- NODE: Primary Provider (Qwen-72B) -->
-          <g id="node-primary" class="svg-node">
-            <rect id="primary-box" x="725" y="56" width="230" height="108" rx="12" class="node-box" />
-            <text x="743" y="80" class="node-kicker">PRIMARY PROVIDER</text>
-            <text id="primary-status" x="937" y="80" text-anchor="end" class="node-status-blue">HEALTHY</text>
-            <text x="743" y="104" class="node-title">Qwen/Qwen2.5-72B</text>
-            <text id="primary-meta" x="743" y="124" class="micro-mono-muted">$0.35 in / $0.40 out per 1M</text>
-            <text id="primary-live" x="743" y="146" class="micro-mono">EWMA TTFT: 706.3 ms</text>
-          </g>
-
-          <!-- RED TCP ABORT LIGHTNING STRIKE OVERLAY -->
-          <g id="tcp-lightning" class="lightning-group" opacity="0">
-            <circle cx="725" cy="112" r="24" fill="rgba(220,38,38,0.22)" filter="url(#glow-red)" />
-            <path d="M 731 86 L 714 112 L 725 112 L 718 136 L 739 107 L 727 107 Z" fill="#ef4444" stroke="#ffffff" stroke-width="1.5" />
-            <rect x="646" y="42" width="156" height="22" rx="6" fill="#dc2626" />
-            <text x="724" y="57" text-anchor="middle" fill="#ffffff" font-family="ui-monospace,monospace" font-size="10.5" font-weight="700">MID-STREAM KILL / ABORT</text>
-          </g>
-
-          <!-- NODE: Fallback 1 Provider (Llama-3.3-70B) -->
-          <g id="node-fallback" class="svg-node">
-            <rect id="fallback-box" x="725" y="218" width="230" height="116" rx="12" class="node-box" />
-            <text x="743" y="242" class="node-kicker">FALLBACK 1 PROVIDER</text>
-            <text id="fallback-status" x="937" y="242" text-anchor="end" class="node-status-muted">STANDBY</text>
-            <text x="743" y="266" class="node-title">Llama-3.3-70B-Instruct</text>
-            <text id="fallback-meta" x="743" y="286" class="micro-mono-muted">Continuation + prefix context</text>
-            <text id="fallback-live" x="743" y="308" class="micro-mono">Avg recovery: 736.3 ms</text>
-          </g>
-
-          <!-- Bottom Telemetry Ticker Strip inside SVG -->
-          <g id="svg-ticker">
-            <rect x="24" y="356" width="931" height="56" rx="10" class="ticker-box" />
-            <text id="ticker-label" x="40" y="378" class="node-kicker">LIVE STREAM BUFFER</text>
-            <text id="ticker-metric" x="939" y="378" text-anchor="end" class="micro-mono"></text>
-            <text id="ticker-stream" x="40" y="399" class="ticker-text">Ready — click Play or select a scenario above.</text>
-          </g>
-
-          <!-- Dynamic Animated Pulses Layer -->
-          <g id="pulse-layer"></g>
-        </svg>
       </div>
     </section>
 
-    <!-- Tabbed Deep-Dive Navigation -->
-    <section class="card workspace-card" aria-label="Detailed benchmark and architecture explorer">
-      <div class="tab-bar" role="tablist" aria-label="Dashboard sections">
-        <button type="button" class="tab-btn active" role="tab" aria-selected="true" data-tab="replay">Real Trace Replay</button>
-        <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="benchmarks">Benchmarks &amp; Raw Traces</button>
-        <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="architecture">Excalidraw Architecture &amp; Trade-offs</button>
-      </div>
-
-      <!-- TAB 1: Real Trace Replay -->
-      <div id="tab-replay" class="tab-panel active" role="tabpanel">
-        <!-- Mid-stream kill trial selector & proportional timeline -->
-        <div class="subsection">
-          <div class="sub-head">
-            <div>
-              <h3>1. Mid-Stream Provider Kill Trials (10 Live Kills)</h3>
-              <p class="section-desc">
-                Select any trial to inspect proportional recorded timings (no artificial bar stretching), true primary vs. fallback chunk split, and the exact character seam where <code>Llama-3.3-70B</code> took over from <code>Qwen-72B</code> — including real splice defects.
-              </p>
-            </div>
-            <div class="pill-row" id="kill-selector" role="group" aria-label="Select mid-stream kill trial"></div>
+    <!-- §01 PROBLEM -->
+    <section class="section" id="problem">
+      <div class="section-kicker">§01 · Why Naive LLM Proxies Break Under Production Traffic</div>
+      <h2>Three distributed systems hazards behind an OpenAI-compatible endpoint</h2>
+      <p class="section-intro">
+        Streaming LLM inference combines long-lived HTTP connections, high upstream tail variance, and per-token variable billing. Treating it as a stateless reverse proxy fails in three predictable ways.
+      </p>
+      <div class="grid-3">
+        <div class="problem-card">
+          <div>
+            <span class="tag tag-cobalt">Gap 01 · Mid-Stream Faults</span>
+            <h3>Post-Header Stream Truncation</h3>
+            <p>Once SSE chunks start flushing, standard HTTP retries cannot replay the request without breaking the open client stream. Mid-stream recovery requires prefix state, continuation context, and overlap trimming.</p>
           </div>
-          <div id="kill-detail" class="kill-detail"></div>
+          <div class="problem-stat" id="prob-stat-1">Result: 0/10 &rarr; 10/10 HTTP 200 survival</div>
         </div>
-
-        <div class="two-col">
-          <!-- Semantic Cache Prompt Pairs -->
-          <div class="subsection">
-            <div class="sub-head">
-              <div>
-                <h3>2. Semantic Cache Paraphrase Pairs (10/10 Hits)</h3>
-                <p class="section-desc">Original cached prompt vs. paraphrased query, measured ONNX cosine similarity (&ge; 0.92), and real end-to-end latency speedup.</p>
-              </div>
-            </div>
-            <div id="cache-pairs" class="cache-pairs"></div>
+        <div class="problem-card teal">
+          <div>
+            <span class="tag tag-teal">Gap 02 · Redundant Inference</span>
+            <h3>Paraphrase Latency &amp; Token Waste</h3>
+            <p>Exact string caches miss whenever users rephrase a question by two words. Local 384-dim ONNX embeddings (<code>bge-small-en-v1.5</code>) catch semantic paraphrases at cosine &ge; 0.92 with zero upstream spend.</p>
           </div>
-
-          <!-- 20-Thread Budget Contention Dot Matrix -->
-          <div class="subsection">
-            <div class="sub-head">
-              <div>
-                <h3>3. Atomic Budget Ledger Under 20-Thread Contention</h3>
-                <p class="section-desc">Each dot is 1 live concurrent request contending for the same <code>$0.000250</code> cap. SQLite <code>BEGIN IMMEDIATE</code> serializes reservations to prevent double-spend.</p>
-              </div>
-            </div>
-            <div id="budget-visual" class="budget-visual"></div>
+          <div class="problem-stat" id="prob-stat-2">Result: 10/10 hits · 87.4 ms avg (29.0x faster)</div>
+        </div>
+        <div class="problem-card fail">
+          <div>
+            <span class="tag tag-fail">Gap 03 · Billing Races</span>
+            <h3>Check-Then-Act Budget Overruns</h3>
+            <p>Reading <code>spent &lt; limit</code> before an async 3-second LLM call lets every concurrent request slip through simultaneously. Two-phase <code>BEGIN IMMEDIATE</code> reservations close the race window completely.</p>
           </div>
+          <div class="problem-stat pass" id="prob-stat-3">Result: $0.000000 overrun under 20 threads</div>
         </div>
       </div>
+    </section>
 
-      <!-- TAB 2: Benchmarks & Raw Traces -->
-      <div id="tab-benchmarks" class="tab-panel" role="tabpanel" hidden>
-        <div class="subsection">
-          <div class="sub-head">
-            <div>
-              <h3>Baseline vs. Resilient Gateway — Animated Comparison</h3>
-              <p class="section-desc">Every bar is computed directly from <code>./data/results.json</code>. Whole-workload 35-stream cost (+33.4%) is shown alongside steady-state savings (-39.4%) for complete honesty.</p>
-            </div>
-          </div>
-          <div id="bench-bars" class="bench-bars"></div>
+    <!-- §02 ANIMATED FLOW & EXCALIDRAW ARCHITECTURE -->
+    <section class="section" id="architecture">
+      <div class="section-kicker">§02 · Interactive Animated Flow &amp; Excalidraw Architecture</div>
+      <h2>Watch live-metric failover packets or inspect the full Excalidraw blueprint</h2>
+      <p class="section-intro">
+        Switch between the interactive warm-paper state-machine flow (parameterized by real recorded trial data from <code>./data/traces.json</code>) and the zoomable Excalidraw system diagram bundled at <code>./architecture.svg</code>.
+      </p>
+
+      <div class="arch-toolbar">
+        <div class="tab-group" role="tablist" aria-label="Architecture view mode">
+          <button type="button" class="tab-btn active" id="tab-flow" role="tab" aria-selected="true" aria-controls="panel-flow">Interactive Animated Flow</button>
+          <button type="button" class="tab-btn" id="tab-excal" role="tab" aria-selected="false" aria-controls="panel-excal">Excalidraw Architecture (.svg)</button>
         </div>
-
-        <div class="subsection">
-          <div class="sub-head">
-            <h3>Full Live Benchmark Table</h3>
-            <span class="meta-note">Source: <code>./data/results.json</code></span>
-          </div>
-          <div class="table-wrap">
-            <table class="data-table" id="results-table">
-              <thead>
-                <tr>
-                  <th>Metric</th>
-                  <th class="num">Baseline (Single-Provider)</th>
-                  <th class="num">Resilient LLM Gateway</th>
-                  <th>Measured Delta &amp; Honest Context</th>
-                </tr>
-              </thead>
-              <tbody></tbody>
-            </table>
-          </div>
+        <div class="toolbar-right" id="flow-playback-bar">
+          <button type="button" id="flow-play-pause" class="btn btn-cobalt" aria-pressed="true">Pause</button>
+          <button type="button" id="flow-replay" class="btn btn-secondary">Replay</button>
+          <button type="button" id="flow-speed" class="btn btn-secondary mono">1.0x</button>
         </div>
-
-        <div class="subsection">
-          <div class="sub-head">
-            <div>
-              <h3>Recorded Live Traces (80 Requests)</h3>
-              <p class="section-desc">Every individual request from <code>./data/traces.json</code> across both systems.</p>
-            </div>
-            <div class="filter-row" id="trace-filters" role="group" aria-label="Filter traces by category">
-              <button class="pill active" data-filter="all" type="button" aria-pressed="true" id="trace-filter-all">All</button>
-              <button class="pill" data-filter="mid_stream_kill" type="button" aria-pressed="false">Mid-stream kills</button>
-              <button class="pill" data-filter="semantic_paraphrase" type="button" aria-pressed="false">Semantic cache</button>
-              <button class="pill" data-filter="normal" type="button" aria-pressed="false">Normal</button>
-              <button class="pill" data-filter="budget_probe" type="button" aria-pressed="false">Budget probes</button>
-            </div>
-          </div>
-          <div class="table-wrap traces-scroll">
-            <table class="data-table compact" id="traces-table">
-              <thead>
-                <tr>
-                  <th>Workload</th>
-                  <th>System</th>
-                  <th>Status</th>
-                  <th>Provider / Route</th>
-                  <th class="num">TTFT (ms)</th>
-                  <th class="num">Total (ms)</th>
-                  <th class="num">Cost (USD)</th>
-                </tr>
-              </thead>
-              <tbody></tbody>
-            </table>
-          </div>
+        <div class="toolbar-right hidden" id="excal-zoom-bar">
+          <button type="button" id="zoom-out" class="btn btn-secondary">Zoom Out</button>
+          <button type="button" id="zoom-reset" class="btn btn-secondary mono">100%</button>
+          <button type="button" id="zoom-in" class="btn btn-secondary">Zoom In</button>
         </div>
       </div>
 
-      <!-- TAB 3: Excalidraw Architecture & Trade-offs -->
-      <div id="tab-architecture" class="tab-panel" role="tabpanel" hidden>
-        <div class="subsection">
-          <div class="sub-head">
-            <div>
-              <h3>System Architecture Diagram</h3>
-              <p class="section-desc">Rendered from <code>doc/architecture.excalidraw</code> and bundled statically at <code>./architecture.svg</code> for zero-dependency CloudFront hosting.</p>
-            </div>
-            <button type="button" id="arch-zoom" class="btn" aria-pressed="false">Expand diagram</button>
+      <!-- Tab 1: Interactive Animated SVG Flow -->
+      <div id="panel-flow" role="tabpanel" aria-labelledby="tab-flow">
+        <div class="flow-subbar">
+          <div class="mode-group" id="flow-modes" role="group" aria-label="Select animated resilience scenario">
+            <button type="button" class="mode-btn active" data-mode="kill" aria-pressed="true">1. Mid-Stream Kill &amp; Failover</button>
+            <button type="button" class="mode-btn" data-mode="cache" aria-pressed="false">2. Semantic Cache Hit (29.0x)</button>
+            <button type="button" class="mode-btn" data-mode="budget" aria-pressed="false">3. 20-Thread Budget &rarr; 402</button>
           </div>
-          <div class="arch-frame" id="arch-frame">
-            <img
-              id="arch-svg"
-              src="./architecture.svg"
-              alt="Resilient LLM Gateway architecture showing request admission, semantic cache, atomic budget ledger, circuit breaker router, live upstream models, and red dashed mid-stream failover recovery path"
-            />
+          <span class="stage-pill" id="flow-trial-pill">Loading trial metrics...</span>
+        </div>
+
+        <div class="stage-strip">
+          <div class="stage-left">
+            <span class="stage-dot" id="flow-stage-dot"></span>
+            <span id="flow-stage-text">Initializing state machine...</span>
           </div>
         </div>
 
-        <div class="subsection">
-          <h3>Engineering Trade-offs &amp; Honest Production Boundaries</h3>
-          <div class="tradeoff-grid">
-            <article class="tradeoff-card">
-              <h4>Cross-Model Splice Boundaries</h4>
-              <p>Continuing a killed <code>Qwen-72B</code> stream on <code>Llama-3.3-70B</code> keeps the SSE connection alive (<code>10/10</code> HTTP 200), but <code>strip_prefix_overlap()</code> buffers 40 chars and requires <code>k &gt; 3</code> chars. Real traces show seam defects like <code>"Set Up areplication"</code> (kill-01) and <code>"sudden pp99"</code> (kill-02). Structured JSON/tool-call streams are not schema-validated across splices.</p>
-            </article>
-            <article class="tradeoff-card">
-              <h4>Conservative Reservation Starvation</h4>
-              <p>Worst-case failover reservations (<code>max_provider_cost * 1.15</code>) hold <code>$0.000000</code> overrun, but admit only <code>2/20</code> simultaneous threads against a <code>$0.000250</code> cap (<code>22.4%</code> utilized) and <code>0/5</code> when one reservation (<code>$0.000165</code>) exceeds the cap (<code>$0.000160</code>). Multi-tenant production gateways should emit <code>HTTP 429 + Retry-After</code> for reservation contention vs. <code>402</code> for exhausted spend.</p>
-            </article>
-            <article class="tradeoff-card">
-              <h4>SQLite WAL vs. Multi-Replica Scale</h4>
-              <p><code>AtomicBudgetStore</code> is SQLite-only today (<code>BEGIN IMMEDIATE</code> + WAL). Horizontal scaling requires PostgreSQL <code>SELECT ... FOR UPDATE</code> with integer micro-USD columns, uncapped invoice debt reconciliation, and a reservation lease TTL sweeper to reclaim orphaned locks after <code>SIGKILL</code>.</p>
-            </article>
-            <article class="tradeoff-card">
-              <h4>Semantic Cache Latency &amp; Isolation</h4>
-              <p><code>BAAI/bge-small-en-v1.5</code> achieved <code>10/10</code> paraphrase hits at <code>70.12 ms</code> avg lookup / <code>87.4 ms</code> end-to-end (<code>29.0x</code> faster than live inference), while cache misses also pay ~40–70 ms embedding cost. Production multi-tenant caches must partition by <code>user_id</code>, <code>model</code>, and <code>max_tokens</code>, coalesce concurrent misses (single-flight), and test adversarial hard negatives.</p>
-            </article>
+        <div class="arch-viewport" tabindex="0">
+          <svg id="flow-svg" viewBox="0 0 980 426" role="img" aria-label="Warm-paper blueprint animated diagram showing OpenAI Client, Resilient LLM Gateway, ONNX Semantic Cache, SQLite WAL Budget Ledger, Primary Qwen-72B, and Fallback Llama-3.3-70B">
+            <defs>
+              <marker id="arrow-ink" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#0F172A" />
+              </marker>
+            </defs>
+
+            <!-- Warm paper backdrop -->
+            <rect x="0" y="0" width="980" height="426" class="svg-paper" />
+
+            <!-- Directed Flow Edges -->
+            <g>
+              <path id="path-client-gw" d="M 206 176 L 322 176" class="svg-edge" marker-end="url(#arrow-ink)" />
+              <path id="path-gw-client" d="M 322 200 L 206 200" class="svg-edge" marker-end="url(#arrow-ink)" />
+
+              <path id="path-gw-primary" d="M 608 148 C 660 148, 676 92, 724 92" class="svg-edge" marker-end="url(#arrow-ink)" />
+              <path id="path-primary-gw" d="M 724 114 C 676 114, 660 170, 608 170" class="svg-edge" marker-end="url(#arrow-ink)" />
+
+              <path id="path-gw-fallback" d="M 608 214 C 660 214, 676 266, 724 266" class="svg-edge dashed" marker-end="url(#arrow-ink)" />
+              <path id="path-fallback-gw" d="M 724 288 C 676 288, 660 236, 608 236" class="svg-edge dashed" marker-end="url(#arrow-ink)" />
+
+              <path id="path-cache-return" d="M 465 128 C 396 128, 355 200, 206 200" class="svg-edge dashed" />
+              <path id="path-budget-reject" d="M 465 288 C 362 288, 286 244, 206 214" class="svg-edge dashed" />
+            </g>
+
+            <!-- NODE 1: OpenAI Client (with offset shadow) -->
+            <g>
+              <rect x="26" y="92" width="180" height="202" class="svg-shadow" />
+              <rect x="22" y="88" width="180" height="202" class="svg-box" />
+              <text x="36" y="110" class="svg-kicker">OPENAI CLIENT</text>
+              <text x="36" y="130" class="svg-title">Single HTTP SSE</text>
+              <text id="client-status-badge" x="36" y="150" class="svg-badge-cobalt">READY</text>
+
+              <text x="36" y="176" class="svg-mono-muted">Resilient Gateway SSE</text>
+              <text id="client-sse-pct" x="188" y="176" text-anchor="end" class="svg-mono">0%</text>
+              <rect x="36" y="182" width="152" height="14" class="svg-bar-track" />
+              <rect id="client-sse-fill" x="37" y="183" width="0" height="12" class="svg-bar-cobalt" />
+              <text id="client-sse-note" x="36" y="212" class="svg-mono-muted">Waiting for stream...</text>
+
+              <line x1="36" y1="226" x2="188" y2="226" stroke="#0F172A" stroke-width="1.2" stroke-dasharray="3 3" />
+              <text x="36" y="244" class="svg-mono-muted">Naive Baseline Proxy</text>
+              <rect id="baseline-mini-bg" x="36" y="250" width="152" height="24" class="svg-mini-base" />
+              <text id="baseline-mini-text" x="112" y="266" text-anchor="middle" class="svg-mini-text">IDLE</text>
+            </g>
+
+            <!-- NODE 2: Resilient LLM Gateway Core -->
+            <g>
+              <rect x="328" y="54" width="280" height="282" class="svg-shadow" />
+              <rect x="324" y="50" width="280" height="282" class="svg-box-gw" />
+              <text x="340" y="72" class="svg-kicker">RESILIENT LLM GATEWAY</text>
+              <text id="gw-state-label" x="588" y="72" text-anchor="end" class="svg-badge-cobalt">READY</text>
+
+              <!-- Sub 1: Semantic Cache -->
+              <rect id="sub-cache" x="340" y="84" width="248" height="66" class="svg-sub" />
+              <text x="352" y="103" class="svg-subtitle">ONNX Semantic Cache</text>
+              <text id="sub-cache-val" x="576" y="103" text-anchor="end" class="svg-mono">cos &ge; 0.92</text>
+              <text x="352" y="120" class="svg-mono-muted">BAAI/bge-small-en-v1.5 (384-dim)</text>
+              <rect x="352" y="130" width="224" height="8" class="svg-bar-track" />
+              <rect id="cache-sim-bar" x="353" y="131" width="0" height="6" class="svg-bar-violet" />
+
+              <!-- Sub 2: SSE Orchestrator -->
+              <rect id="sub-orch" x="340" y="162" width="248" height="72" class="svg-sub" />
+              <text x="352" y="181" class="svg-subtitle">SSE Failover Orchestrator</text>
+              <text id="sub-orch-val" x="576" y="181" text-anchor="end" class="svg-mono">CLOSED</text>
+              <text id="sub-orch-line1" x="352" y="200" class="svg-mono-muted">Prefix buffer: 0 chars</text>
+              <text id="sub-orch-line2" x="352" y="218" class="svg-mono-muted">Breaker + overlap trimmer ready</text>
+
+              <!-- Sub 3: SQLite WAL Atomic Budget -->
+              <rect id="sub-budget" x="340" y="246" width="248" height="72" class="svg-sub" />
+              <text x="352" y="265" class="svg-subtitle">Atomic Budget (SQLite WAL)</text>
+              <text id="sub-budget-val" x="576" y="265" text-anchor="end" class="svg-mono">BEGIN IMMEDIATE</text>
+              <text id="sub-budget-line1" x="352" y="284" class="svg-mono-muted">Reserved: $0.000000</text>
+              <text id="sub-budget-line2" x="352" y="302" class="svg-mono-muted">Overrun: $0.000000 (hard cap)</text>
+            </g>
+
+            <!-- NODE 3: Primary Provider -->
+            <g>
+              <rect x="730" y="54" width="228" height="110" class="svg-shadow" />
+              <rect id="primary-box" x="726" y="50" width="228" height="110" class="svg-box" />
+              <text x="742" y="72" class="svg-kicker">PRIMARY PROVIDER</text>
+              <text id="primary-status" x="938" y="72" text-anchor="end" class="svg-badge-cobalt">HEALTHY</text>
+              <text x="742" y="96" class="svg-title">Qwen/Qwen2.5-72B</text>
+              <text x="742" y="116" class="svg-mono-muted">$0.35 in / $0.40 out per 1M</text>
+              <text id="primary-live" x="742" y="140" class="svg-mono">EWMA TTFT: loading...</text>
+            </g>
+
+            <!-- RED MID-STREAM KILL LIGHTNING OVERLAY -->
+            <g id="tcp-lightning" opacity="0">
+              <path d="M 730 80 L 712 108 L 724 108 L 716 134 L 740 102 L 726 102 Z" fill="#DC2626" stroke="#0F172A" stroke-width="1.8" />
+              <rect x="636" y="34" width="174" height="24" fill="#DC2626" stroke="#0F172A" stroke-width="1.8" />
+              <text x="723" y="50" text-anchor="middle" fill="#FFFFFF" font-family="Martian Mono,monospace" font-size="9.5" font-weight="700">MID-STREAM KILL / ABORT</text>
+            </g>
+
+            <!-- NODE 4: Fallback 1 Provider -->
+            <g>
+              <rect x="730" y="220" width="228" height="116" class="svg-shadow" />
+              <rect id="fallback-box" x="726" y="216" width="228" height="116" class="svg-box" />
+              <text x="742" y="238" class="svg-kicker">FALLBACK 1 PROVIDER</text>
+              <text id="fallback-status" x="938" y="238" text-anchor="end" class="svg-badge-muted">STANDBY</text>
+              <text x="742" y="262" class="svg-title">Llama-3.3-70B-Instruct</text>
+              <text x="742" y="282" class="svg-mono-muted">Continuation + prefix context</text>
+              <text id="fallback-live" x="742" y="306" class="svg-mono">Avg recovery: loading...</text>
+            </g>
+
+            <!-- Bottom Dark Ink Telemetry Strip -->
+            <g>
+              <rect x="22" y="354" width="932" height="54" class="svg-ticker-bg" />
+              <text id="ticker-label" x="36" y="374" class="svg-ticker-kicker">LIVE STREAM BUFFER</text>
+              <text id="ticker-metric" x="940" y="374" text-anchor="end" class="svg-ticker-metric"></text>
+              <text id="ticker-stream" x="36" y="395" class="svg-ticker-text">Ready — select a scenario or press Play.</text>
+            </g>
+
+            <!-- Animated Flowing Packet Layer -->
+            <g id="pulse-layer"></g>
+          </svg>
+        </div>
+      </div>
+
+      <!-- Tab 2: Zoomable Excalidraw SVG -->
+      <div id="panel-excal" class="hidden" role="tabpanel" aria-labelledby="tab-excal">
+        <div class="arch-viewport excal-wrap" tabindex="0">
+          <img
+            id="excal-img"
+            class="arch-img"
+            src="./architecture.svg"
+            alt="Resilient LLM Gateway Excalidraw system architecture showing request admission, semantic cache, atomic budget ledger, circuit breaker router, live upstream models, and mid-stream failover path"
+          />
+        </div>
+      </div>
+    </section>
+
+    <!-- §03 INTERACTIVE TRACE EXPLORER WORKBENCH -->
+    <section class="section" id="workbench">
+      <div class="section-kicker">§03 · Interactive Trace Explorer Workbench</div>
+      <h2>Inspect mid-stream splice seams, semantic cache pairs, and 20-thread contention</h2>
+      <p class="section-intro">
+        Select any of the 10 live mid-stream kill trials to inspect true-scale proportional timings (no artificial bar stretching), true primary vs. fallback chunk splits, and the exact character seam—including honest cross-model splice defects.
+      </p>
+
+      <div class="card">
+        <div class="workbench-controls">
+          <div>
+            <label class="field-label" for="kill-select">Live Mid-Stream Kill Trial (10 Recorded HF Router Runs)</label>
+            <select id="kill-select"></select>
+          </div>
+          <button type="button" class="btn btn-cobalt" id="btn-replay-trial">Replay Trial in Flow Diagram</button>
+        </div>
+
+        <div class="pill-row" id="kill-pills" role="group" aria-label="Quick select kill trial"></div>
+
+        <div class="wb-grid">
+          <!-- Left: Selected Kill Trial Inspector -->
+          <div>
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;flex-wrap:wrap;margin-bottom:0.45rem;">
+              <span class="tag tag-cobalt">Mid-Stream Failover Trace · True Proportional Scale</span>
+              <span class="mono" id="wb-trial-meta" style="font-size:0.69rem;color:var(--ink-muted);">Loading...</span>
+            </div>
+
+            <div class="kv-box" style="margin-bottom:0.65rem;">
+              <div class="kv-k">User Prompt</div>
+              <div id="wb-prompt" style="font-size:0.86rem;font-weight:600;margin-top:0.2rem;"></div>
+            </div>
+
+            <div class="rca-kv" id="wb-kv"></div>
+
+            <!-- True-scale proportional timeline lanes -->
+            <div id="wb-lanes"></div>
+
+            <!-- Highlighted Splice Seam -->
+            <div class="kv-box">
+              <div class="kv-k" id="wb-seam-title">Cross-Model Splice Seam</div>
+              <div class="seam-box" id="wb-seam-box"></div>
+            </div>
+
+            <details>
+              <summary>Inspect Raw Recorded JSON Trace (<span id="wb-json-id">kill-01</span>)</summary>
+              <pre class="code-panel" id="wb-raw-json"></pre>
+            </details>
+          </div>
+
+          <!-- Right: Semantic Cache Pairs & 20-Thread Budget Dot Matrix -->
+          <div>
+            <span class="tag tag-teal">Semantic Cache Paraphrase Pairs (10/10 Hits · $0.00 Upstream)</span>
+            <div class="trace-list" id="cache-pairs" tabindex="0"></div>
+
+            <div class="budget-matrix-wrap">
+              <span class="tag tag-pass">20-Thread Atomic Budget Admission Matrix (SQLite WAL)</span>
+              <div id="budget-matrix"></div>
+            </div>
           </div>
         </div>
+      </div>
+    </section>
+
+    <!-- §04 LIVE BENCHMARK -->
+    <section class="section" id="benchmark">
+      <div class="section-kicker">§04 · Live 40-Request + 20-Thread Benchmark</div>
+      <h2>Naive single-provider proxy vs. Resilient LLM Gateway</h2>
+      <p class="section-intro">
+        Every bar and table cell below is computed directly from <code>./data/results.json</code> and <code>./data/traces.json</code>. Whole-workload 35-stream cost (<code>+33.4%</code>) is shown alongside steady-state savings (<code>-39.4%</code>) because the gateway pays to finish all 10 killed streams while the baseline aborts early.
+      </p>
+
+      <div class="grid-2">
+        <div class="card">
+          <h3 style="font-size:1rem;font-weight:800;margin-bottom:0.85rem;">Headline Reliability &amp; Latency Lift</h3>
+          <div id="bench-bars-left"></div>
+        </div>
+        <div class="card">
+          <h3 style="font-size:1rem;font-weight:800;margin-bottom:0.85rem;">Cost &amp; Concurrency Trade-Offs (Honest Accounting)</h3>
+          <div id="bench-bars-right"></div>
+        </div>
+      </div>
+
+      <div class="table-wrap">
+        <table id="results-table">
+          <thead>
+            <tr>
+              <th>Metric</th>
+              <th class="num">Baseline (Single-Provider)</th>
+              <th class="num">Resilient LLM Gateway</th>
+              <th>Measured Delta &amp; Honest Context</th>
+            </tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+
+      <div style="margin-top:1.5rem;">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:0.75rem;flex-wrap:wrap;margin-bottom:0.65rem;">
+          <h3 style="font-size:1.02rem;font-weight:800;">Recorded Live Traces (Click any Kill row to open in Workbench)</h3>
+          <div class="filter-row" id="trace-filters" style="margin-bottom:0;" role="group" aria-label="Filter recorded traces">
+            <button type="button" class="pill active" data-filter="all" aria-pressed="true" id="trace-filter-all">All</button>
+            <button type="button" class="pill" data-filter="mid_stream_kill" aria-pressed="false">Mid-stream kills</button>
+            <button type="button" class="pill" data-filter="semantic_paraphrase" aria-pressed="false">Semantic cache</button>
+            <button type="button" class="pill" data-filter="normal" aria-pressed="false">Normal</button>
+            <button type="button" class="pill" data-filter="budget_probe" aria-pressed="false">Budget probes</button>
+          </div>
+        </div>
+        <div class="table-wrap traces-scroll" style="margin-top:0;" tabindex="0">
+          <table id="traces-table">
+            <thead>
+              <tr>
+                <th>Workload</th>
+                <th>System</th>
+                <th>Status</th>
+                <th>Provider / Route</th>
+                <th class="num">TTFT (ms)</th>
+                <th class="num">Total (ms)</th>
+                <th class="num">Cost (USD)</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- §05 ENGINEERING TRADE-OFFS -->
+    <section class="section" id="tradeoffs">
+      <div class="section-kicker">§05 · Engineering Trade-Offs &amp; Production Boundaries</div>
+      <h2>Explicit limitations and what changes for multi-replica production</h2>
+      <p class="section-intro">
+        Staff-level architecture means naming failure modes and boundaries clearly rather than hiding them behind headline benchmarks.
+      </p>
+
+      <div class="grid-2">
+        <article class="card tradeoff-card">
+          <span class="tag tag-cobalt">Trade-Off 01 · Continuation Seams</span>
+          <h3>Cross-Model Splice Artifacts &amp; 40-Char Overlap Buffer</h3>
+          <p><code>strip_prefix_overlap()</code> buffers 40 chars from the fallback and trims <code>4..96</code> char overlaps, which can leave 1–3 char duplicates (<code>"sudden pp99"</code> on <code>kill-02</code>) or missing spaces (<code>"Set Up areplication"</code> on <code>kill-01</code>). Structured JSON/tool-call streams are not schema-validated across splices.</p>
+        </article>
+        <article class="card tradeoff-card">
+          <span class="tag tag-amber">Trade-Off 02 · Reservation Starvation</span>
+          <h3>Conservative Worst-Case Locks vs. Concurrent Utilization</h3>
+          <p>Reserving <code>max_provider_cost * 1.15</code> guarantees <code>$0.00</code> ledger overrun, but admits only <code>2/20</code> simultaneous threads against a <code>$0.000250</code> cap (<code>22.4%</code> utilized) and <code>0/5</code> when one reservation (<code>$0.000165</code>) exceeds the cap. Production gateways should emit <code>HTTP 429 + Retry-After</code> for reservation contention vs. <code>402</code> for exhausted spend.</p>
+        </article>
+        <article class="card tradeoff-card">
+          <span class="tag tag-teal">Trade-Off 03 · Persistence &amp; Crash Recovery</span>
+          <h3>SQLite WAL Single-Node vs. PostgreSQL Multi-Replica</h3>
+          <p><code>AtomicBudgetStore</code> is SQLite-only today (<code>BEGIN IMMEDIATE</code>). Horizontal scaling requires PostgreSQL <code>SELECT ... FOR UPDATE</code> in integer micro-USD, an uncapped invoice-debt reconciliation column, and a reservation <code>lease_expires_at</code> sweeper for <code>SIGKILL</code> crash recovery.</p>
+        </article>
+        <article class="card tradeoff-card">
+          <span class="tag tag-violet">Trade-Off 04 · Semantic Cache Scope</span>
+          <h3>Measured ONNX Latency &amp; Tenant Isolation</h3>
+          <p><code>BAAI/bge-small-en-v1.5</code> achieved <code>10/10</code> paraphrase hits at <code>70.12 ms</code> avg lookup / <code>87.4 ms</code> end-to-end (<code>29.0x</code> faster), while cache misses also pay embedding cost. Multi-tenant deployments must scope keys by <code>user_id</code>, <code>model</code>, and <code>max_tokens</code>, add single-flight miss coalescing, and test adversarial hard negatives.</p>
+        </article>
+      </div>
+
+      <div class="footnote">
+        <strong>Static AWS CloudFront + S3 Hosting Notes:</strong> This dashboard loads strictly via relative paths (<code>./styles.css</code>, <code>./app.js</code>, <code>./architecture.svg</code>, <code>./data/results.json</code>, <code>./data/traces.json</code>) with zero inline event handlers and zero server-side build steps. Configure CloudFront Default Root Object = <code>index.html</code> and do <em>not</em> attach a global <code>403/404 &rarr; /index.html</code> SPA rewrite rule so missing JSON files are never masked with HTTP 200 HTML.
       </div>
     </section>
   </main>
-
-  <footer class="footer">
-    <span>Resilient LLM Gateway &middot; FastAPI + SQLite WAL + fastembed ONNX + Hugging Face Router &middot; Static AWS CloudFront Ready</span>
-  </footer>
 
   <script src="./app.js" defer></script>
 </body>
